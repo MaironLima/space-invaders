@@ -127,7 +127,7 @@ void EnemyManager::resolvePlayerBullets(BulletManager &bullets, ParticleSystem &
     }
 }
 
-void EnemyManager::resolveRams(sf::Vector2f playerPos, ParticleSystem &fx, const HitCallback &onKill, const KamikazeHitCallback &onKamikazeHit)
+void EnemyManager::resolveRams(gfx::Vector2f playerPos, ParticleSystem &fx, const HitCallback &onKill, const KamikazeHitCallback &onKamikazeHit)
 {
     bool damageDealtThisFrame = false;
 
@@ -149,7 +149,7 @@ void EnemyManager::resolveRams(sf::Vector2f playerPos, ParticleSystem &fx, const
     }
 }
 
-void EnemyManager::update(float dt, sf::Vector2f playerPos,
+void EnemyManager::update(float dt, gfx::Vector2f playerPos,
                           BulletManager &bullets, ParticleSystem &fx,
                           HitCallback onKill, KamikazeHitCallback onKamikazeHit)
 {
@@ -217,7 +217,7 @@ void EnemyManager::updateUFO(float dt, BulletManager &bullets,
             continue;
 
         b.alive = false;
-        sf::Vector2f pos = m_ufo->pos();
+        gfx::Vector2f pos = m_ufo->pos();
         int score = m_ufo->scoreValue();
         stopUFOLoop();
         fx.spawnExplosion(pos, Cfg::COL_UFO, 50);
@@ -226,16 +226,16 @@ void EnemyManager::updateUFO(float dt, BulletManager &bullets,
     }
 }
 
-void EnemyManager::draw(sf::RenderTarget &rt) const
+void EnemyManager::draw(gfx::RenderTarget &rt) const
 {
     for (const auto &p : m_powerups)
     {
         if (!p.alive)
             continue;
-        const sf::Texture &tex =
+        const gfx::Texture &tex =
             (p.type == PowerupType::Rapid) ? GFX.powerupRapid : (p.type == PowerupType::Triple) ? GFX.powerupTriple
                                                                                                 : GFX.powerupShield;
-        sf::Sprite spr(tex);
+        gfx::Sprite spr(tex);
         auto sz = tex.getSize();
         spr.setOrigin({sz.x / 2.f, sz.y / 2.f});
         spr.setPosition(p.pos);
@@ -247,7 +247,7 @@ void EnemyManager::draw(sf::RenderTarget &rt) const
         if (!e->isExploding())
             continue;
         int frame = std::min(e->explodeFrame(), 3);
-        sf::Sprite spr(GFX.explosion[frame]);
+        gfx::Sprite spr(GFX.explosion[frame]);
         auto sz = GFX.explosion[frame].getSize();
         spr.setOrigin({sz.x / 2.f, sz.y / 2.f});
         spr.setPosition(e->pos());
@@ -259,15 +259,15 @@ void EnemyManager::draw(sf::RenderTarget &rt) const
         if (e->isAlive())
             countByType[static_cast<int>(e->type())]++;
 
-    m_vaEnemyBatch.setPrimitiveType(sf::PrimitiveType::Triangles);
-    m_vaHPBar.setPrimitiveType(sf::PrimitiveType::Triangles);
+    m_vaEnemyBatch.setPrimitiveType(gfx::PrimitiveType::Triangles);
+    m_vaHPBar.setPrimitiveType(gfx::PrimitiveType::Triangles);
 
     for (int t = 0; t < 5; ++t)
     {
         if (countByType[t] == 0)
             continue;
 
-        const sf::Texture &tex = GFX.enemy[t];
+        const gfx::Texture &tex = GFX.enemy[t];
         auto tsz = tex.getSize();
         float hw = tsz.x / 2.f, hh = tsz.y / 2.f;
 
@@ -283,13 +283,13 @@ void EnemyManager::draw(sf::RenderTarget &rt) const
             if (static_cast<int>(e->type()) != t)
                 continue;
 
-            sf::Color col = sf::Color::White;
-            sf::Vector2f pos = e->pos();
+            gfx::Color col = gfx::Color::White;
+            gfx::Vector2f pos = e->pos();
 
-            sf::Vector2f tl{pos.x - hw, pos.y - hh};
-            sf::Vector2f tr{pos.x + hw, pos.y - hh};
-            sf::Vector2f br{pos.x + hw, pos.y + hh};
-            sf::Vector2f bl{pos.x - hw, pos.y + hh};
+            gfx::Vector2f tl{pos.x - hw, pos.y - hh};
+            gfx::Vector2f tr{pos.x + hw, pos.y - hh};
+            gfx::Vector2f br{pos.x + hw, pos.y + hh};
+            gfx::Vector2f bl{pos.x - hw, pos.y + hh};
 
             m_vaEnemyBatch[vi + 0] = {tl, col, {0.f, 0.f}};
             m_vaEnemyBatch[vi + 1] = {tr, col, {float(tsz.x), 0.f}};
@@ -303,7 +303,7 @@ void EnemyManager::draw(sf::RenderTarget &rt) const
                 ++hpCount;
         }
 
-        sf::RenderStates rs;
+        gfx::RenderStates rs;
         rs.texture = &tex;
         rt.draw(m_vaEnemyBatch, rs);
 
@@ -324,7 +324,7 @@ void EnemyManager::draw(sf::RenderTarget &rt) const
                 float bw = tsz.x * ratio;
                 float bx = e->pos().x - hw;
                 float by = e->pos().y + hh + 2.f;
-                sf::Color hcol{20, 255, 80, 200};
+                gfx::Color hcol{20, 255, 80, 200};
 
                 m_vaHPBar[hi + 0] = {{bx, by}, hcol};
                 m_vaHPBar[hi + 1] = {{bx + bw, by}, hcol};
@@ -339,11 +339,11 @@ void EnemyManager::draw(sf::RenderTarget &rt) const
     }
 }
 
-void EnemyManager::drawUFO(sf::RenderTarget &rt) const
+void EnemyManager::drawUFO(gfx::RenderTarget &rt) const
 {
     if (!m_ufo)
         return;
-    sf::Sprite spr(GFX.enemy[5]);
+    gfx::Sprite spr(GFX.enemy[5]);
     auto sz = GFX.enemy[5].getSize();
     spr.setOrigin({sz.x / 2.f, sz.y / 2.f});
     spr.setPosition(m_ufo->pos());
@@ -367,9 +367,9 @@ bool EnemyManager::hasReachedBottom() const
     return false;
 }
 
-sf::Vector2f EnemyManager::getLowestEnemyPos() const
+gfx::Vector2f EnemyManager::getLowestEnemyPos() const
 {
-    sf::Vector2f lowest{0.f, 0.f};
+    gfx::Vector2f lowest{0.f, 0.f};
     for (const auto &e : m_enemies)
         if (e->isAlive() && e->pos().y > lowest.y)
             lowest = e->pos();

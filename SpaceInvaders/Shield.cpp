@@ -1,9 +1,10 @@
 #include "Shield.h"
 #include "Constants.h"
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
-void Shield::init(sf::Vector2f topLeft)
+void Shield::init(gfx::Vector2f topLeft)
 {
     m_blockSize = Cfg::SHIELD_BLOCK;
     m_blocks.clear();
@@ -30,7 +31,7 @@ void Shield::init(sf::Vector2f topLeft)
             if (shape[r][c] != '1')
                 continue;
 
-            sf::Vector2f pos = {
+            gfx::Vector2f pos = {
                 topLeft.x + c * m_blockSize,
                 topLeft.y + r * m_blockSize};
 
@@ -39,7 +40,7 @@ void Shield::init(sf::Vector2f topLeft)
     }
 }
 
-void Shield::draw(sf::RenderTarget &rt) const
+void Shield::draw(gfx::RenderTarget &rt) const
 {
     for (const auto &b : m_blocks)
     {
@@ -48,19 +49,19 @@ void Shield::draw(sf::RenderTarget &rt) const
         int dmg = 3 - b.hp;
         if (dmg >= 4)
             dmg = 3;
-        sf::Sprite spr(GFX.shield[dmg]);
+        gfx::Sprite spr(GFX.shield[dmg]);
         spr.setPosition(b.pos);
         rt.draw(spr);
     }
 }
 
-const ShieldBlock *Shield::findBlock(sf::Vector2f point, float radius) const
+const ShieldBlock *Shield::findBlock(gfx::Vector2f point, float radius) const
 {
     for (const auto &b : m_blocks)
     {
         if (!b.alive)
             continue;
-        sf::FloatRect br{b.pos, {m_blockSize, m_blockSize}};
+        gfx::FloatRect br{b.pos, {m_blockSize, m_blockSize}};
         if (br.contains(point) ||
             std::hypot(point.x - (b.pos.x + m_blockSize / 2.f),
                        point.y - (b.pos.y + m_blockSize / 2.f)) < radius + m_blockSize / 2.f)
@@ -69,7 +70,7 @@ const ShieldBlock *Shield::findBlock(sf::Vector2f point, float radius) const
     return nullptr;
 }
 
-ShieldBlock *Shield::findBlock(sf::Vector2f point, float radius)
+ShieldBlock *Shield::findBlock(gfx::Vector2f point, float radius)
 {
     return const_cast<ShieldBlock *>(std::as_const(*this).findBlock(point, radius));
 }
@@ -82,7 +83,7 @@ DamageResult Shield::damageBlock(ShieldBlock &block, int amount)
     return isAlive() ? DamageResult::Damaged : DamageResult::Dead;
 }
 
-bool Shield::checkBulletHit(sf::Vector2f bulletPos, float bulletRadius)
+bool Shield::checkBulletHit(gfx::Vector2f bulletPos, float bulletRadius)
 {
     ShieldBlock *block = findBlock(bulletPos, bulletRadius);
     if (!block)
@@ -91,7 +92,7 @@ bool Shield::checkBulletHit(sf::Vector2f bulletPos, float bulletRadius)
     return true;
 }
 
-DamageResult Shield::takeDamage(int amount, sf::Vector2f impact)
+DamageResult Shield::takeDamage(int amount, gfx::Vector2f impact)
 {
     ShieldBlock *block = findBlock(impact, Cfg::BULLET_RADIUS);
     if (!block || amount <= 0)
@@ -107,7 +108,7 @@ bool Shield::isAlive() const
     return false;
 }
 
-bool Shield::isHitBy(sf::Vector2f point, float radius) const
+bool Shield::isHitBy(gfx::Vector2f point, float radius) const
 {
     return findBlock(point, radius) != nullptr;
 }
@@ -127,7 +128,7 @@ void ShieldManager::init()
     }
 }
 
-void ShieldManager::draw(sf::RenderTarget &rt) const
+void ShieldManager::draw(gfx::RenderTarget &rt) const
 {
     if (m_shieldDirty)
     {
@@ -137,10 +138,10 @@ void ShieldManager::draw(sf::RenderTarget &rt) const
                 if (b.alive)
                     ++total;
 
-        m_shieldVerts.setPrimitiveType(sf::PrimitiveType::Triangles);
+        m_shieldVerts.setPrimitiveType(gfx::PrimitiveType::Triangles);
         m_shieldVerts.resize(total * 6);
 
-        static const sf::Color dmgCol[4] = {
+        static const gfx::Color dmgCol[4] = {
             {0, 255, 100, 240},
             {160, 255, 50, 200},
             {255, 200, 20, 160},
@@ -155,12 +156,12 @@ void ShieldManager::draw(sf::RenderTarget &rt) const
                 if (!b.alive)
                     continue;
                 int dmg = std::min(3 - b.hp, 3);
-                sf::Color col = dmgCol[std::max(0, dmg)];
+                gfx::Color col = dmgCol[std::max(0, dmg)];
 
-                sf::Vector2f tl = b.pos;
-                sf::Vector2f tr{b.pos.x + bs, b.pos.y};
-                sf::Vector2f br{b.pos.x + bs, b.pos.y + bs};
-                sf::Vector2f bl{b.pos.x, b.pos.y + bs};
+                gfx::Vector2f tl = b.pos;
+                gfx::Vector2f tr{b.pos.x + bs, b.pos.y};
+                gfx::Vector2f br{b.pos.x + bs, b.pos.y + bs};
+                gfx::Vector2f bl{b.pos.x, b.pos.y + bs};
 
                 m_shieldVerts[vi + 0] = {tl, col};
                 m_shieldVerts[vi + 1] = {tr, col};
@@ -176,7 +177,7 @@ void ShieldManager::draw(sf::RenderTarget &rt) const
     rt.draw(m_shieldVerts);
 }
 
-bool ShieldManager::checkBulletHit(sf::Vector2f pos, float r)
+bool ShieldManager::checkBulletHit(gfx::Vector2f pos, float r)
 {
     for (auto &s : m_shields)
     {

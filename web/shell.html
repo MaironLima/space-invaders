@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Space Invaders</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #04040f; color: #8aa0d0;
+                 font: 14px ui-monospace, Consolas, monospace; }
+    /* sem rolagem: espaco e setas sao do jogo (nao da para cancelar o keydown sem perder o texto digitado) */
+    body { display: grid; place-items: center; overflow: hidden; }
+    canvas { display: block; outline: none; }
+    #status { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" width="900" height="700" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <div id="status">carregando...</div>
+  <script>
+    const statusEl = document.getElementById('status');
+    var Module = {
+      canvas: document.getElementById('canvas'),
+      setStatus: (text) => { statusEl.textContent = text; statusEl.hidden = !text; },
+      onRuntimeInitialized: () => document.getElementById('canvas').focus(),
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

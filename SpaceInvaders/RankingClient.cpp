@@ -1,6 +1,7 @@
 #include "RankingClient.h"
 #include "Constants.h"
 #include "Exceptions.h"
+#include <cstdlib>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -67,20 +68,68 @@ namespace
         return out;
     }
 }
+#elif defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+
+// No browser a rede e o fetch() do JavaScript, sempre assincrono. A resposta vai para
+// uma variavel global que pollTop() le a cada quadro: "1" + JSON se deu certo, "0" + erro se nao.
+// Um contador descarta a resposta de uma requisicao antiga se outra comecou depois.
+EM_JS_DEPS(ranking, "$UTF8ToString,$stringToNewUTF8");
+
+EM_JS(void, js_ranking_start, (const char *body), {
+    const payload = body ? UTF8ToString(body) : null;
+    const id = (globalThis.__rankingSeq = (globalThis.__rankingSeq || 0) + 1);
+    globalThis.__rankingResult = null;
+    (async () => {
+        let res;
+        try {
+            if (payload) {
+                const r = await fetch('/scores', {method : 'POST', headers : {'Content-Type' : 'application/json'}, body : payload});
+                if (!r.ok) throw new Error('servidor respondeu ' + r.status + ': ' + await r.text());
+            }
+            const r = await fetch('/scores?limit=10');
+            if (!r.ok) throw new Error('servidor respondeu ' + r.status);
+            res = '1' + await r.text();
+        } catch (e) {
+            res = '0' + e.message;
+        }
+        if (id === globalThis.__rankingSeq) globalThis.__rankingResult = res;
+    })();
+});
+
+EM_JS(char *, js_ranking_poll, (), {
+    const r = globalThis.__rankingResult;
+    if (r == null) return 0;
+    globalThis.__rankingResult = null;
+    return stringToNewUTF8(r);
+});
+
+namespace
+{
+    std::string request(const wchar_t *, const std::wstring &, const std::string & = "")
+    {
+        throw NetworkException("no browser use startTop/pollTop");
+    }
+}
 #else
 namespace
 {
-    // ponytail: ranking online so no Windows (WinHTTP); em Linux/macOS o jogo roda sem ranking
+    // ponytail: no desktop o ranking online so existe no Windows (WinHTTP); Linux/macOS rodam sem ranking
     std::string request(const wchar_t *, const std::wstring &, const std::string & = "")
     {
-        throw NetworkException("ranking online disponivel apenas no Windows");
+        throw NetworkException("ranking online disponivel apenas no Windows e no browser");
     }
 }
 #endif
 
+#ifndef __EMSCRIPTEN__
+#include <chrono>
+#include <future>
+#endif
+
 namespace RankingClient
 {
-    void submitScore(const ScoreEntry &entry)
+    static std::string scoreJson(const ScoreEntry &entry)
     {
         std::string name;
         for (char c : entry.playerName)
@@ -89,9 +138,52 @@ namespace RankingClient
                 name += '\\';
             name += c;
         }
-        request(L"POST", L"/scores",
-                "{\"name\":\"" + name + "\",\"score\":" + std::to_string(entry.score) + "}");
+        return "{\"name\":\"" + name + "\",\"score\":" + std::to_string(entry.score) + "}";
     }
+
+    void submitScore(const ScoreEntry &entry)
+    {
+        request(L"POST", L"/scores", scoreJson(entry));
+    }
+
+#ifdef __EMSCRIPTEN__
+    void startTop(std::optional<ScoreEntry> submit)
+    {
+        js_ranking_start(submit ? scoreJson(*submit).c_str() : nullptr);
+    }
+
+    std::optional<std::vector<ScoreEntry>> pollTop()
+    {
+        char *raw = js_ranking_poll();
+        if (!raw)
+            return std::nullopt;
+        std::string res(raw);
+        std::free(raw);
+        if (res.empty() || res[0] != '1')
+            throw NetworkException(res.empty() ? "resposta vazia" : res.substr(1));
+        return parseScores(res.substr(1));
+    }
+#else
+    // A rede roda em outra thread para a janela nao travar.
+    static std::future<std::vector<ScoreEntry>> s_task;
+
+    void startTop(std::optional<ScoreEntry> submit)
+    {
+        // ponytail: se uma requisicao anterior ainda estiver pendente, isto espera ela (max ~3s de timeout)
+        s_task = std::async(std::launch::async, [submit]
+                            {
+            if (submit)
+                submitScore(*submit);
+            return fetchTop(10); });
+    }
+
+    std::optional<std::vector<ScoreEntry>> pollTop()
+    {
+        if (!s_task.valid() || s_task.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            return std::nullopt;
+        return s_task.get();
+    }
+#endif
 
     std::vector<ScoreEntry> fetchTop(int n)
     {

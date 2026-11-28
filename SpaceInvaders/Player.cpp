@@ -27,21 +27,21 @@ void Player::update(float dt, BulletManager &bullets, ParticleSystem &fx)
     auto sz = GFX.player.getSize();
     float halfW = sz.x / 2.f;
 
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Left) ||
-        sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A))
+    if (gfx::Keyboard::isKeyPressed(gfx::Keyboard::Key::Left) ||
+        gfx::Keyboard::isKeyPressed(gfx::Keyboard::Key::A))
         m_pos.x = std::max(halfW, m_pos.x - speed * dt);
-    if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Right) ||
-        sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D))
+    if (gfx::Keyboard::isKeyPressed(gfx::Keyboard::Key::Right) ||
+        gfx::Keyboard::isKeyPressed(gfx::Keyboard::Key::D))
         m_pos.x = std::min(float(Cfg::W) - halfW, m_pos.x + speed * dt);
 
     m_shootTimer -= dt;
     float cd = (m_rapidTimer > 0.f) ? Cfg::PLAYER_SHOOT_CD * 0.35f : Cfg::PLAYER_SHOOT_CD;
-    if ((sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Space) ||
-         sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Z)) &&
+    if ((gfx::Keyboard::isKeyPressed(gfx::Keyboard::Key::Space) ||
+         gfx::Keyboard::isKeyPressed(gfx::Keyboard::Key::Z)) &&
         m_shootTimer <= 0.f)
     {
         m_shootTimer = cd;
-        sf::Vector2f muzzle = {m_pos.x, m_pos.y - sz.y / 2.f};
+        gfx::Vector2f muzzle = {m_pos.x, m_pos.y - sz.y / 2.f};
         if (m_tripleTimer > 0.f)
             bullets.spawnTriple(muzzle);
         else
@@ -86,7 +86,7 @@ void Player::update(float dt, BulletManager &bullets, ParticleSystem &fx)
     m_thrustPhase += dt * 12.f;
 }
 
-DamageResult Player::takeDamage(int amount, sf::Vector2f)
+DamageResult Player::takeDamage(int amount, gfx::Vector2f)
 {
     if (amount <= 0 || m_invulTimer > 0.f || m_shieldActive)
         return DamageResult::Ignored;
@@ -125,21 +125,21 @@ void Player::applyPowerup(PowerupType pu)
     }
 }
 
-sf::FloatRect Player::getBounds() const
+gfx::FloatRect Player::getBounds() const
 {
     auto sz = GFX.player.getSize();
     return {{m_pos.x - sz.x / 2.f, m_pos.y - sz.y / 2.f}, {float(sz.x), float(sz.y)}};
 }
 
-bool Player::isHitBy(sf::Vector2f point, float radius) const
+bool Player::isHitBy(gfx::Vector2f point, float radius) const
 {
-    sf::FloatRect b = getBounds();
-    b.position -= sf::Vector2f{radius, radius};
-    b.size += sf::Vector2f{radius * 2.f, radius * 2.f};
+    gfx::FloatRect b = getBounds();
+    b.position -= gfx::Vector2f{radius, radius};
+    b.size += gfx::Vector2f{radius * 2.f, radius * 2.f};
     return b.contains(point);
 }
 
-void Player::draw(sf::RenderTarget &rt) const
+void Player::draw(gfx::RenderTarget &rt) const
 {
     if (!m_visible)
         return;
@@ -149,13 +149,13 @@ void Player::draw(sf::RenderTarget &rt) const
 
     auto drawFlame = [&](float offsetX)
     {
-        sf::RectangleShape flame({4.f, flameH});
+        gfx::RectangleShape flame({4.f, flameH});
         flame.setOrigin({2.f, 0.f});
         flame.setPosition({m_pos.x + offsetX, m_pos.y + sz.y / 2.f - 4.f});
         float t = std::sin(m_thrustPhase * 1.5f) * 0.5f + 0.5f;
         flame.setFillColor({255, static_cast<std::uint8_t>(100 + t * 155), 20, 200});
         rt.draw(flame);
-        sf::RectangleShape core({2.f, flameH * 0.6f});
+        gfx::RectangleShape core({2.f, flameH * 0.6f});
         core.setOrigin({1.f, 0.f});
         core.setPosition({m_pos.x + offsetX, m_pos.y + sz.y / 2.f - 4.f});
         core.setFillColor({255, 255, 200, 230});
@@ -167,7 +167,7 @@ void Player::draw(sf::RenderTarget &rt) const
     drawFlame(-18.f);
     drawFlame(18.f);
 
-    sf::Sprite spr(GFX.player);
+    gfx::Sprite spr(GFX.player);
     spr.setOrigin({sz.x / 2.f, sz.y / 2.f});
     spr.setPosition(m_pos);
     rt.draw(spr);
@@ -176,7 +176,7 @@ void Player::draw(sf::RenderTarget &rt) const
     {
         float pulse = std::sin(m_thrustPhase * 2.f) * 0.5f + 0.5f;
 
-        sf::RectangleShape sideGun({4.f, 12.f});
+        gfx::RectangleShape sideGun({4.f, 12.f});
         sideGun.setOrigin({2.f, 6.f});
         sideGun.setFillColor({80,
                               255,
@@ -191,7 +191,7 @@ void Player::draw(sf::RenderTarget &rt) const
                              m_pos.y - 2.f});
         rt.draw(sideGun);
 
-        sf::CircleShape glow(3.f);
+        gfx::CircleShape glow(3.f);
         glow.setOrigin({3.f, 3.f});
         glow.setFillColor({120,
                            255,
@@ -211,7 +211,7 @@ void Player::draw(sf::RenderTarget &rt) const
     {
         float pulse = std::sin(m_thrustPhase * 8.f) * 0.5f + 0.5f;
 
-        sf::RectangleShape energy({5.f, 8.f});
+        gfx::RectangleShape energy({5.f, 8.f});
         energy.setOrigin({2.5f, 8.f});
         energy.setFillColor({255,
                              static_cast<std::uint8_t>(180 + pulse * 70),
@@ -226,7 +226,7 @@ void Player::draw(sf::RenderTarget &rt) const
                             m_pos.y - sz.y * 0.45f});
         rt.draw(energy);
 
-        sf::CircleShape flash(2.f);
+        gfx::CircleShape flash(2.f);
         flash.setOrigin({2.f, 2.f});
         flash.setFillColor({255,
                             255,
@@ -241,7 +241,7 @@ void Player::draw(sf::RenderTarget &rt) const
 
     if (m_shieldActive)
     {
-        sf::CircleShape bubble(sz.x * 0.7f);
+        gfx::CircleShape bubble(sz.x * 0.7f);
         bubble.setOrigin({bubble.getRadius(), bubble.getRadius()});
         bubble.setPosition(m_pos);
         float pulse = std::sin(m_thrustPhase * 0.8f) * 0.5f + 0.5f;
@@ -274,7 +274,7 @@ float Player::lifeNotifAlpha() const
     return std::clamp(alpha, 0.f, 1.f) * 255.f;
 }
 
-sf::Vector2f Player::lifeNotifPos() const
+gfx::Vector2f Player::lifeNotifPos() const
 {
     float age = Cfg::LIFE_NOTIF_DURATION - m_lifeNotifTimer;
     return {m_pos.x, m_pos.y - 30.f - age * Cfg::LIFE_NOTIF_RISE};

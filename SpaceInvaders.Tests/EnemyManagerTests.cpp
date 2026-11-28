@@ -56,13 +56,13 @@ namespace SpaceInvadersTests
             em.spawnFormation(1);
             BulletManager bullets;
             ParticleSystem fx;
-            sf::Vector2f jogador{float(Cfg::W) / 2.f, float(Cfg::H) - 70.f};
+            gfx::Vector2f jogador{float(Cfg::W) / 2.f, float(Cfg::H) - 70.f};
 
             bool chegou = false;
             // ate 10 minutos simulados a 60 FPS
             for (int i = 0; i < 60 * 600 && !chegou; ++i)
             {
-                em.update(1.f / 60.f, jogador, bullets, fx, [](sf::Vector2f, sf::Color, int) {});
+                em.update(1.f / 60.f, jogador, bullets, fx, [](gfx::Vector2f, gfx::Color, int) {});
                 bullets.killAll(); // ignora tiros inimigos: so interessa o avanco da formacao
                 chegou = em.hasReachedBottom();
             }

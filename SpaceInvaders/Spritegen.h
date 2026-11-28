@@ -1,5 +1,5 @@
 #pragma once
-#include <SFML/Graphics.hpp>
+#include "Gfx.h"
 #include <array>
 
 enum class EnemyType
@@ -14,32 +14,32 @@ enum class EnemyType
 
 struct TextureBank
 {
-    sf::Texture player;
-    sf::Texture playerThrust;
-    sf::Texture bulletPlayer;
-    sf::Texture bulletEnemy;
-    sf::Texture bulletEnemyBase;
-    std::array<sf::Texture, 6> enemy;
-    std::array<sf::Texture, 4> shield;
-    std::array<sf::Texture, 4> explosion;
-    sf::Texture powerupRapid;
-    sf::Texture powerupTriple;
-    sf::Texture powerupShield;
-    sf::Texture star;
-    sf::Texture volumeIcon;
-    sf::Texture pauseIcon;
+    gfx::Texture player;
+    gfx::Texture playerThrust;
+    gfx::Texture bulletPlayer;
+    gfx::Texture bulletEnemy;
+    gfx::Texture bulletEnemyBase;
+    std::array<gfx::Texture, 6> enemy;
+    std::array<gfx::Texture, 4> shield;
+    std::array<gfx::Texture, 4> explosion;
+    gfx::Texture powerupRapid;
+    gfx::Texture powerupTriple;
+    gfx::Texture powerupShield;
+    gfx::Texture star;
+    gfx::Texture volumeIcon;
+    gfx::Texture pauseIcon;
 
     void generate();
 
 private:
-    static sf::Texture makePlayer();
-    static sf::Texture makeBullet(sf::Color col, float w, float h);
-    static sf::Texture makeEnemy(EnemyType t);
-    static sf::Texture makeShieldTile(int damage);
-    static sf::Texture makeExplosionFrame(int frame);
-    static sf::Texture makePowerup(sf::Color col, const std::string &label);
+    static gfx::Texture makePlayer();
+    static gfx::Texture makeBullet(gfx::Color col, float w, float h);
+    static gfx::Texture makeEnemy(EnemyType t);
+    static gfx::Texture makeShieldTile(int damage);
+    static gfx::Texture makeExplosionFrame(int frame);
+    static gfx::Texture makePowerup(gfx::Color col, const std::string &label);
 
-    static bool tryLoad(sf::Texture &tex, const std::string &path);
+    static bool tryLoad(gfx::Texture &tex, const std::string &path);
 };
 
 extern TextureBank GFX;

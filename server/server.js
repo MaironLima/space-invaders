@@ -1,14 +1,30 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { createReadStream, existsSync } from 'node:fs';
 import pg from 'pg';
 
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3004;
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const clients = new Set(); // respostas SSE abertas
 // ponytail: aviso em memoria, so funciona com 1 instancia; com varias, trocar por LISTEN/NOTIFY
 
 await pool.query(await readFile(new URL('schema.sql', import.meta.url), 'utf8'));
 const page = await readFile(new URL('public/ranking.html', import.meta.url));
+
+// Arquivos do jogo gerados pelo build web (emcmake). Lista fixa: nada fora dela e servido.
+const GAME_FILES = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/index.js': ['index.js', 'text/javascript; charset=utf-8'],
+  '/index.wasm': ['index.wasm', 'application/wasm'],
+  '/index.data': ['index.data', 'application/octet-stream'],
+};
+
+function serveGame(res, [file, type]) {
+  const path = new URL('public/game/' + file, import.meta.url);
+  if (!existsSync(path)) return json(res, 404, { error: 'jogo nao compilado: rode o build web' });
+  res.writeHead(200, { 'Content-Type': type });
+  createReadStream(path).on('error', () => res.destroy()).pipe(res);
+}
 
 async function top(limit = 10) {
   const { rows } = await pool.query(
@@ -77,7 +93,8 @@ async function stream(req, res) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
-    if (req.method === 'GET' && url.pathname === '/') {
+    if (req.method === 'GET' && GAME_FILES[url.pathname]) return serveGame(res, GAME_FILES[url.pathname]);
+    if (req.method === 'GET' && url.pathname === '/ranking') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end(page);
     }
@@ -95,4 +112,4 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => console.log(`ranking em http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`jogo em http://localhost:${PORT}  |  ranking em http://localhost:${PORT}/ranking`));

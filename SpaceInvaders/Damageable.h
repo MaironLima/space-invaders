@@ -1,5 +1,5 @@
 #pragma once
-#include <SFML/Graphics.hpp>
+#include "Gfx.h"
 
 enum class DamageResult
 {
@@ -13,8 +13,8 @@ class Damageable
 public:
     virtual ~Damageable() = default;
 
-    virtual DamageResult takeDamage(int amount, sf::Vector2f impact) = 0;
+    virtual DamageResult takeDamage(int amount, gfx::Vector2f impact) = 0;
     virtual bool isAlive() const = 0;
-    virtual bool isHitBy(sf::Vector2f point, float radius) const = 0;
-    virtual sf::FloatRect getBounds() const = 0;
+    virtual bool isHitBy(gfx::Vector2f point, float radius) const = 0;
+    virtual gfx::FloatRect getBounds() const = 0;
 };

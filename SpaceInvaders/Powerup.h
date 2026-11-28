@@ -1,5 +1,5 @@
 #pragma once
-#include <SFML/Graphics.hpp>
+#include "Gfx.h"
 
 enum class PowerupType
 {
@@ -12,7 +12,7 @@ enum class PowerupType
 class PowerUp
 {
 public:
-    sf::Vector2f pos;
+    gfx::Vector2f pos;
     PowerupType type;
     bool alive = true;
 };

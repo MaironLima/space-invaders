@@ -3,6 +3,7 @@
 #include "RoundedRectShape.h"
 #include "Exceptions.h"
 #include "Storage.h"
+#include <raylib.h>
 #include <iostream>
 #include <fstream>
 #include <cmath>
@@ -10,21 +11,38 @@
 #include <iomanip>
 #include <algorithm>
 #include <cctype>
-#include <chrono>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
+namespace
+{
+    std::string savePath(const char *file) { return std::string(Cfg::SAVE_DIR) + file; }
+
+    // No browser os arquivos de save ficam em memoria ate serem copiados para o IndexedDB.
+    void flushSaves()
+    {
+#ifdef __EMSCRIPTEN__
+        EM_ASM(FS.syncfs(false, function(err) { if (err) console.warn('[save]', err); }););
+#endif
+    }
+}
 
 Game::Game()
-    : m_window(sf::VideoMode({Cfg::W, Cfg::H}), Cfg::TITLE,
-               sf::Style::Titlebar | sf::Style::Close)
+    : m_window(Cfg::W, Cfg::H, Cfg::TITLE)
 {
-    m_window.setVerticalSyncEnabled(true);
-
     GFX.generate();
     SFX.loadAll();
     SFX.startMusic("assets/sounds/bg_music.wav", 80.f);
 
-    sf::Image icon;
-    if (icon.loadFromFile("assets/icon.png"))
-        m_window.setIcon(icon);
+#ifndef __EMSCRIPTEN__
+    ::Image icon = LoadImage("assets/icon.png");
+    if (icon.data)
+    {
+        SetWindowIcon(icon);
+        UnloadImage(icon);
+    }
+#endif
 
     if (!m_font.openFromFile("assets/fonts/font.ttf"))
         throw AssetLoadException("assets/fonts/font.ttf");
@@ -37,7 +55,7 @@ void Game::loadSettings()
 {
     try
     {
-        m_volume = Storage::readVolume("settings.dat");
+        m_volume = Storage::readVolume(savePath("settings.dat"));
     }
     catch (const GameException &e)
     {
@@ -51,7 +69,8 @@ void Game::saveSettings()
 {
     try
     {
-        Storage::writeVolume("settings.dat", m_volume);
+        Storage::writeVolume(savePath("settings.dat"), m_volume);
+        flushSaves();
     }
     catch (const std::exception &e)
     {
@@ -63,7 +82,7 @@ void Game::loadHighScore()
 {
     try
     {
-        m_hiScore = Storage::readHighScore("hiscore.dat");
+        m_hiScore = Storage::readHighScore(savePath("hiscore.dat"));
     }
     catch (const GameException &e)
     {
@@ -79,7 +98,8 @@ void Game::saveHighScore()
         m_hiScore = m_player.getScore();
         try
         {
-            Storage::writeHighScore("hiscore.dat", m_hiScore);
+            Storage::writeHighScore(savePath("hiscore.dat"), m_hiScore);
+            flushSaves();
         }
         catch (const std::exception &e)
         {
@@ -104,7 +124,7 @@ void Game::drawVolumeSlider(float cx, float cy, float width)
     float knobX = trackX + width * (m_volume / 100.f);
     float knobY = cy;
 
-    sf::Sprite icon(GFX.volumeIcon);
+    gfx::Sprite icon(GFX.volumeIcon);
     auto isz = GFX.volumeIcon.getSize();
     float sc = iconSz / float(std::max(isz.x, isz.y));
     icon.setScale({sc, sc});
@@ -129,7 +149,7 @@ void Game::drawVolumeSlider(float cx, float cy, float width)
         m_window.draw(fill);
     }
 
-    sf::CircleShape knob(knobR);
+    gfx::CircleShape knob(knobR);
     knob.setOrigin({knobR, knobR});
     knob.setPosition({knobX, knobY});
     knob.setFillColor({210, 235, 255, 255});
@@ -137,7 +157,7 @@ void Game::drawVolumeSlider(float cx, float cy, float width)
     knob.setOutlineThickness(1.5f);
     m_window.draw(knob);
 
-    sf::Text pct(m_font,
+    gfx::Text pct(m_font,
                  std::to_string(static_cast<int>(m_volume)) + "%", 12u);
     pct.setFillColor({150, 185, 225, 200});
     auto pb = pct.getLocalBounds();
@@ -188,7 +208,7 @@ void Game::nextWave()
     SFX.play(SoundId::Powerup, 90.f);
 }
 
-DamageResult Game::damagePlayer(int amount, sf::Vector2f impact)
+DamageResult Game::damagePlayer(int amount, gfx::Vector2f impact)
 {
     DamageResult result = m_player.takeDamage(amount, impact);
     if (result != DamageResult::Ignored)
@@ -202,7 +222,7 @@ void Game::triggerShake(float mag, float dur)
     m_shakeTimer = dur;
 }
 
-void Game::triggerFlash(sf::Color col, float dur)
+void Game::triggerFlash(gfx::Color col, float dur)
 {
     m_flashCol = col;
     m_flashTimer = dur;
@@ -211,162 +231,119 @@ void Game::triggerFlash(sf::Color col, float dur)
 void Game::run()
 {
     while (m_window.isOpen())
-    {
-        float dt = m_clock.restart().asSeconds();
-        dt = std::min(dt, 0.05f);
+        frame();
+}
 
-        processEvents();
-        update(dt);
-        render();
-    }
+void Game::frame()
+{
+    float dt = std::min(GetFrameTime(), 0.05f);
+
+    SFX.update();
+    processEvents();
+    update(dt);
+    render();
 }
 
 void Game::processEvents()
 {
-    while (const auto ev = m_window.pollEvent())
+    using Key = gfx::Keyboard::Key;
+
+    // Teclas apertadas neste quadro (o raylib entrega uma fila, nao eventos)
+    for (int raw = GetKeyPressed(); raw != 0; raw = GetKeyPressed())
     {
-        if (ev->is<sf::Event::Closed>())
+        const Key code = static_cast<Key>(raw);
+        switch (m_state)
         {
-            m_window.close();
-            return;
-        }
+        case GameState::Menu:
+            if (code == Key::Enter || code == Key::Space)
+                startGame();
+            if (code == Key::L)
+                openRanking(std::nullopt);
+#ifndef __EMSCRIPTEN__ // no browser nao ha janela para fechar
+            if (code == Key::Escape)
+                m_window.close();
+#endif
+            break;
+        case GameState::Countdown:
 
-        if (const auto *kp = ev->getIf<sf::Event::KeyPressed>())
-        {
-            switch (m_state)
+            break;
+        case GameState::Playing:
+            if (code == Key::Escape)
+                m_state = GameState::Paused;
+            break;
+        case GameState::Paused:
+            if (code == Key::Escape || code == Key::P)
+                m_state = GameState::Playing;
+            if (code == Key::M)
+                m_state = GameState::Menu;
+            break;
+        case GameState::GameOver:
+        case GameState::Win:
+            if (code == Key::Enter || code == Key::Space)
+                m_state = m_player.getScore() > 0 ? GameState::NameEntry : GameState::Menu;
+            if (code == Key::R)
+                startGame();
+            break;
+        case GameState::NameEntry:
+            if (code == Key::Backspace && !m_playerName.empty())
+                m_playerName.pop_back();
+            if (code == Key::Enter && !m_playerName.empty())
             {
-            case GameState::Menu:
-                if (kp->code == sf::Keyboard::Key::Enter ||
-                    kp->code == sf::Keyboard::Key::Space)
-                    startGame();
-                if (kp->code == sf::Keyboard::Key::L)
-                    openRanking(std::nullopt);
-                if (kp->code == sf::Keyboard::Key::Escape)
-                    m_window.close();
-                break;
-            case GameState::Countdown:
-
-                break;
-            case GameState::Playing:
-                if (kp->code == sf::Keyboard::Key::Escape)
-                    m_state = GameState::Paused;
-                break;
-            case GameState::Paused:
-                if (kp->code == sf::Keyboard::Key::Escape ||
-                    kp->code == sf::Keyboard::Key::P)
-                    m_state = GameState::Playing;
-                if (kp->code == sf::Keyboard::Key::M)
-                    m_state = GameState::Menu;
-                break;
-            case GameState::GameOver:
-            case GameState::Win:
-                if (kp->code == sf::Keyboard::Key::Enter ||
-                    kp->code == sf::Keyboard::Key::Space)
-                    m_state = m_player.getScore() > 0 ? GameState::NameEntry : GameState::Menu;
-                if (kp->code == sf::Keyboard::Key::R)
-                    startGame();
-                break;
-            case GameState::NameEntry:
-                if (kp->code == sf::Keyboard::Key::Backspace && !m_playerName.empty())
+                while (m_playerName.back() == ' ')
                     m_playerName.pop_back();
-                if (kp->code == sf::Keyboard::Key::Enter && !m_playerName.empty())
-                {
-                    while (m_playerName.back() == ' ')
-                        m_playerName.pop_back();
-                    openRanking(ScoreEntry{m_playerName, m_player.getScore()});
-                }
-                if (kp->code == sf::Keyboard::Key::Escape)
-                    m_state = GameState::Menu;
-                break;
-            case GameState::Ranking:
-                if (kp->code == sf::Keyboard::Key::Enter ||
-                    kp->code == sf::Keyboard::Key::Space ||
-                    kp->code == sf::Keyboard::Key::Escape)
-                    m_state = GameState::Menu;
-                break;
+                openRanking(ScoreEntry{m_playerName, m_player.getScore()});
             }
+            if (code == Key::Escape)
+                m_state = GameState::Menu;
+            break;
+        case GameState::Ranking:
+            if (code == Key::Enter || code == Key::Space || code == Key::Escape)
+                m_state = GameState::Menu;
+            break;
+        }
+    }
+
+    // Texto digitado neste quadro
+    for (int c = GetCharPressed(); c != 0; c = GetCharPressed())
+    {
+        if (m_state != GameState::NameEntry)
+            continue;
+        bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                  (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+                  (c == ' ' && !m_playerName.empty()); // sem espaco no inicio
+        if (ok && m_playerName.size() < 16)
+            m_playerName += static_cast<char>(std::toupper(c));
+    }
+
+    const ::Vector2 m = GetMousePosition();
+    const gfx::Vector2f mp{m.x, m.y};
+    const bool clicked = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+
+    if (m_state == GameState::Playing && clicked && m_pauseButtonRect.contains(mp))
+        m_state = GameState::Paused;
+
+    if (m_state == GameState::Menu && clicked && m_playButtonRect.contains(mp))
+        startGame();
+
+    if (m_state == GameState::Menu || m_state == GameState::Paused)
+    {
+        if (clicked && m_volTrackRect.contains(mp))
+            m_volumeDragging = true;
+
+        // atualiza no clique e enquanto arrasta
+        if (m_volumeDragging)
+        {
+            float ratio = std::clamp(
+                (mp.x - m_volTrackRect.position.x) / m_volTrackRect.size.x,
+                0.f, 1.f);
+            m_volume = ratio * 100.f;
+            SFX.setMasterVolume(m_volume);
         }
 
-        if (m_state == GameState::NameEntry)
+        if (m_volumeDragging && IsMouseButtonReleased(MOUSE_BUTTON_LEFT))
         {
-            if (const auto *te = ev->getIf<sf::Event::TextEntered>())
-            {
-                char32_t c = te->unicode;
-                bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                          (c >= '0' && c <= '9') || c == '-' || c == '_' ||
-                          (c == ' ' && !m_playerName.empty()); // sem espaco no inicio
-                if (ok && m_playerName.size() < 16)
-                    m_playerName += static_cast<char>(std::toupper(static_cast<int>(c)));
-            }
-        }
-
-        if (m_state == GameState::Playing)
-        {
-            if (const auto *mb = ev->getIf<sf::Event::MouseButtonPressed>())
-            {
-                if (mb->button == sf::Mouse::Button::Left)
-                {
-                    sf::Vector2f mp{float(mb->position.x), float(mb->position.y)};
-                    if (m_pauseButtonRect.contains(mp))
-                        m_state = GameState::Paused;
-                }
-            }
-        }
-
-        if (m_state == GameState::Menu)
-        {
-            if (const auto *mb = ev->getIf<sf::Event::MouseButtonPressed>())
-            {
-                if (mb->button == sf::Mouse::Button::Left)
-                {
-                    sf::Vector2f mp{float(mb->position.x), float(mb->position.y)};
-                    if (m_playButtonRect.contains(mp))
-                        startGame();
-                }
-            }
-        }
-
-        if (m_state == GameState::Menu || m_state == GameState::Paused)
-        {
-            if (const auto *mb = ev->getIf<sf::Event::MouseButtonPressed>())
-            {
-                if (mb->button == sf::Mouse::Button::Left)
-                {
-                    sf::Vector2f mp{float(mb->position.x), float(mb->position.y)};
-                    if (m_volTrackRect.contains(mp))
-                    {
-                        m_volumeDragging = true;
-                        // Atualiza volume imediatamente no clique
-                        float ratio = std::clamp(
-                            (mp.x - m_volTrackRect.position.x) / m_volTrackRect.size.x,
-                            0.f, 1.f);
-                        m_volume = ratio * 100.f;
-                        SFX.setMasterVolume(m_volume);
-                    }
-                }
-            }
-
-            if (const auto *mr = ev->getIf<sf::Event::MouseButtonReleased>())
-            {
-                if (mr->button == sf::Mouse::Button::Left && m_volumeDragging)
-                {
-                    m_volumeDragging = false;
-                    saveSettings();
-                }
-            }
-
-            if (const auto *mm = ev->getIf<sf::Event::MouseMoved>())
-            {
-                if (m_volumeDragging)
-                {
-                    sf::Vector2f mp{float(mm->position.x), float(mm->position.y)};
-                    float ratio = std::clamp(
-                        (mp.x - m_volTrackRect.position.x) / m_volTrackRect.size.x,
-                        0.f, 1.f);
-                    m_volume = ratio * 100.f;
-                    SFX.setMasterVolume(m_volume);
-                }
-            }
+            m_volumeDragging = false;
+            saveSettings();
         }
     }
 }
@@ -377,22 +354,17 @@ void Game::openRanking(std::optional<ScoreEntry> submit)
     m_ranking.clear();
     m_rankingStatus = submit ? "SENDING..." : "LOADING...";
     m_highlight = submit.value_or(ScoreEntry{"", -1});
-    // ponytail: se uma requisicao anterior ainda estiver pendente, isto espera ela (max ~3s de timeout)
-    m_rankingTask = std::async(std::launch::async, [submit]
-                               {
-        if (submit)
-            RankingClient::submitScore(*submit);
-        return RankingClient::fetchTop(10); });
+    RankingClient::startTop(submit);
 }
 
 void Game::pollRanking()
 {
-    if (!m_rankingTask.valid() ||
-        m_rankingTask.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-        return;
     try
     {
-        m_ranking = m_rankingTask.get();
+        auto top = RankingClient::pollTop();
+        if (!top)
+            return; // ainda carregando
+        m_ranking = std::move(*top);
         m_rankingStatus = m_ranking.empty() ? "NO SCORES YET" : "";
     }
     catch (const std::exception &e)
@@ -450,7 +422,7 @@ void Game::update(float dt)
 
     m_player.update(dt, m_bullets, m_fx);
 
-    m_enemies.update(dt, m_player.getPos(), m_bullets, m_fx, [this](sf::Vector2f pos, sf::Color col, int score)
+    m_enemies.update(dt, m_player.getPos(), m_bullets, m_fx, [this](gfx::Vector2f pos, gfx::Color col, int score)
                      {
             if (score > 0) {
                 m_comboTimer = 1.2f;
@@ -460,7 +432,7 @@ void Game::update(float dt)
                 m_fx.addFloatingScore(pos, finalScore, col);
             }
             SFX.play(SoundId::Explosion, 75.f, 0.9f + (std::rand() % 200) / 1000.f);
-            triggerShake(3.f, 0.15f); }, [this](sf::Vector2f pos)
+            triggerShake(3.f, 0.15f); }, [this](gfx::Vector2f pos)
                      {
                     if (m_player.hasShield()) {
                         triggerShake(4.f, 0.2f);
@@ -493,7 +465,7 @@ void Game::update(float dt)
 
     m_fx.update(dt);
 
-    sf::View view = m_window.getDefaultView();
+    gfx::View view = m_window.getDefaultView();
     view.setCenter({float(Cfg::W) / 2.f + shakeX, float(Cfg::H) / 2.f + shakeY});
     m_window.setView(view);
 
@@ -608,7 +580,7 @@ void Game::checkEnemyBulletVsPlayer()
 
 void Game::checkPowerupVsPlayer()
 {
-    sf::FloatRect pb = m_player.getBounds();
+    gfx::FloatRect pb = m_player.getBounds();
     pb = {
         {pb.position.x - 10.f, pb.position.y - 10.f},
         {pb.size.x + 20.f, pb.size.y + 20.f}};
@@ -616,7 +588,7 @@ void Game::checkPowerupVsPlayer()
     {
         if (!p.alive)
             continue;
-        sf::FloatRect pr{p.pos - sf::Vector2f{10.f, 10.f}, {20.f, 20.f}};
+        gfx::FloatRect pr{p.pos - gfx::Vector2f{10.f, 10.f}, {20.f, 20.f}};
         if (pb.findIntersection(pr))
         {
             p.alive = false;
@@ -628,7 +600,7 @@ void Game::checkPowerupVsPlayer()
 
 void Game::checkEnemyVsPlayer()
 {
-    sf::FloatRect pb = m_player.getBounds();
+    gfx::FloatRect pb = m_player.getBounds();
     (void)pb;
 }
 
@@ -690,8 +662,8 @@ void Game::render()
     if (m_flashTimer > 0.f)
     {
         float alpha = (m_flashTimer / Cfg::FLASH_DUR);
-        sf::RectangleShape flash({float(Cfg::W), float(Cfg::H)});
-        sf::Color fc = m_flashCol;
+        gfx::RectangleShape flash({float(Cfg::W), float(Cfg::H)});
+        gfx::Color fc = m_flashCol;
         fc.a = static_cast<std::uint8_t>(fc.a * alpha);
         flash.setFillColor(fc);
         m_window.setView(m_window.getDefaultView());
@@ -718,14 +690,14 @@ void Game::drawActionRow(float cx, float y,
     float totalKeyW = 0.f;
     for (std::size_t ki = 0; ki < keys.size(); ++ki)
     {
-        sf::Text kt(m_font, keys[ki], keyFont);
+        gfx::Text kt(m_font, keys[ki], keyFont);
         float tw = kt.getLocalBounds().size.x;
         float w = std::max(badgeH, tw + padX * 2.f);
         widths.push_back(w);
         totalKeyW += w + (ki > 0 ? keyGap : 0.f);
     }
 
-    sf::Text descTxt(m_font, desc, descFontSize);
+    gfx::Text descTxt(m_font, desc, descFontSize);
     auto db = descTxt.getLocalBounds();
     float descW = db.size.x;
 
@@ -751,12 +723,12 @@ void Game::drawActionRow(float cx, float y,
         shine.setFillColor({255, 255, 255, 28});
         m_window.draw(shine);
 
-        sf::RectangleShape shadow({kw, 3.f});
+        gfx::RectangleShape shadow({kw, 3.f});
         shadow.setPosition({x, y + badgeH + 1.f});
         shadow.setFillColor({0, 0, 0, 55});
         m_window.draw(shadow);
 
-        sf::Text kt(m_font, keys[ki], keyFont);
+        gfx::Text kt(m_font, keys[ki], keyFont);
         kt.setFillColor({200, 230, 255, 255});
         auto kb = kt.getLocalBounds();
         kt.setOrigin({kb.position.x + kb.size.x / 2.f,
@@ -780,7 +752,7 @@ void Game::drawCountdown()
     float t = phase - static_cast<float>(step);
 
     std::string label;
-    sf::Color col;
+    gfx::Color col;
 
     switch (step)
     {
@@ -814,7 +786,7 @@ void Game::drawCountdown()
 
     unsigned fsize = (step == 3) ? 64u : 88u;
 
-    sf::Text txt(m_font, label, fsize);
+    gfx::Text txt(m_font, label, fsize);
     txt.setFillColor(col);
     txt.setOutlineColor({0, 0, 0, col.a});
     txt.setOutlineThickness(5.f);
@@ -831,7 +803,7 @@ void Game::drawCountdown()
     const float barX = cx - barW / 2.f;
     const float barY = cy + 78.f;
 
-    sf::RectangleShape track({barW, barH});
+    gfx::RectangleShape track({barW, barH});
     track.setPosition({barX, barY});
     track.setFillColor({40, 40, 60, 140});
     m_window.draw(track);
@@ -839,9 +811,9 @@ void Game::drawCountdown()
     float filled = barW * t;
     if (filled > 0.f)
     {
-        sf::Color barCol = col;
+        gfx::Color barCol = col;
         barCol.a = 180;
-        sf::RectangleShape fill({filled, barH});
+        gfx::RectangleShape fill({filled, barH});
         fill.setPosition({barX, barY});
         fill.setFillColor(barCol);
         m_window.draw(fill);
@@ -850,11 +822,11 @@ void Game::drawCountdown()
 
 void Game::drawHUD()
 {
-    sf::RectangleShape bar({float(Cfg::W), Cfg::HUD_HEIGHT});
+    gfx::RectangleShape bar({float(Cfg::W), Cfg::HUD_HEIGHT});
     bar.setFillColor({10, 10, 30, 210});
     m_window.draw(bar);
 
-    sf::RectangleShape bbar({float(Cfg::W), 2.f});
+    gfx::RectangleShape bbar({float(Cfg::W), 2.f});
     bbar.setPosition({0.f, Cfg::HUD_HEIGHT});
     bbar.setFillColor({60, 120, 255, 100});
     m_window.draw(bbar);
@@ -862,7 +834,7 @@ void Game::drawHUD()
     {
         std::ostringstream ss;
         ss << std::setw(8) << std::setfill('0') << m_player.getScore();
-        sf::Text t(m_font, "SCORE " + ss.str(), 17u);
+        gfx::Text t(m_font, "SCORE " + ss.str(), 17u);
         t.setFillColor({80, 220, 255, 255});
         t.setPosition({12.f, 12.f});
         m_window.draw(t);
@@ -872,7 +844,7 @@ void Game::drawHUD()
         int hi = std::max(m_hiScore, m_player.getScore());
         std::ostringstream ss;
         ss << std::setw(8) << std::setfill('0') << hi;
-        sf::Text t(m_font, "HI " + ss.str(), 15u);
+        gfx::Text t(m_font, "HI " + ss.str(), 15u);
         t.setFillColor({255, 220, 80, 200});
         auto b = t.getLocalBounds();
         t.setPosition({float(Cfg::W) / 2.f - b.size.x / 2.f, 14.f});
@@ -880,7 +852,7 @@ void Game::drawHUD()
     }
 
     {
-        sf::Text t(m_font, "WAVE " + std::to_string(m_wave), 17u);
+        gfx::Text t(m_font, "WAVE " + std::to_string(m_wave), 17u);
         t.setFillColor({200, 60, 255, 220});
         auto b = t.getLocalBounds();
         t.setPosition({float(Cfg::W) - b.size.x - 12.f, 12.f});
@@ -893,9 +865,9 @@ void Game::drawHUD()
     if (m_player.hasLifeNotif())
     {
         auto alpha = static_cast<std::uint8_t>(m_player.lifeNotifAlpha());
-        sf::Vector2f npos = m_player.lifeNotifPos();
+        gfx::Vector2f npos = m_player.lifeNotifPos();
 
-        sf::Sprite lifeIcon(GFX.player);
+        gfx::Sprite lifeIcon(GFX.player);
         auto isz = GFX.player.getSize();
         lifeIcon.setScale({0.38f, 0.38f});
         lifeIcon.setOrigin({isz.x / 2.f, isz.y / 2.f});
@@ -903,7 +875,7 @@ void Game::drawHUD()
         lifeIcon.setPosition({npos.x - 22.f, npos.y});
         m_window.draw(lifeIcon);
 
-        sf::Text lifeText(m_font, "+1 UP", 18u);
+        gfx::Text lifeText(m_font, "+1 UP", 18u);
         lifeText.setFillColor({80, 255, 160, alpha});
         lifeText.setOutlineColor({0, 0, 0, alpha});
         lifeText.setOutlineThickness(2.f);
@@ -919,7 +891,7 @@ void Game::drawHUD()
     {
         float alpha = std::min(1.f, m_waveTextTimer) * 255.f;
         std::string wt = (m_wave == 1) ? "WAVE 1" : "WAVE " + std::to_string(m_wave) + "  INCOMING!";
-        sf::Text t(m_font, wt, 28u);
+        gfx::Text t(m_font, wt, 28u);
         t.setFillColor({255, 255, 80, static_cast<std::uint8_t>(alpha)});
         t.setOutlineColor({0, 0, 0, static_cast<std::uint8_t>(alpha)});
         t.setOutlineThickness(2.f);
@@ -931,7 +903,7 @@ void Game::drawHUD()
 
     if (m_combo >= 3 && m_comboTimer > 0.f)
     {
-        sf::Text t(m_font, "x" + std::to_string(m_combo) + " COMBO!", 21u);
+        gfx::Text t(m_font, "x" + std::to_string(m_combo) + " COMBO!", 21u);
         t.setFillColor({255, 200, 50, 220});
         auto b = t.getLocalBounds();
         t.setOrigin({b.size.x / 2.f, b.size.y / 2.f});
@@ -947,9 +919,9 @@ void Game::drawPauseButton()
 
     constexpr float btnRadius = 16.f;
     constexpr float iconSz = 20.f;
-    const sf::Vector2f center{float(Cfg::W) / 2.f, Cfg::H - 22.f};
+    const gfx::Vector2f center{float(Cfg::W) / 2.f, Cfg::H - 22.f};
 
-    sf::CircleShape bg(btnRadius);
+    gfx::CircleShape bg(btnRadius);
     bg.setOrigin({btnRadius, btnRadius});
     bg.setPosition(center);
     bg.setFillColor({20, 20, 45, 200});
@@ -960,7 +932,7 @@ void Game::drawPauseButton()
     auto isz = GFX.pauseIcon.getSize();
     if (isz.x > 0 && isz.y > 0)
     {
-        sf::Sprite icon(GFX.pauseIcon);
+        gfx::Sprite icon(GFX.pauseIcon);
         float sc = iconSz / float(std::max(isz.x, isz.y));
         icon.setScale({sc, sc});
         icon.setOrigin({isz.x / 2.f, isz.y / 2.f});
@@ -974,7 +946,7 @@ void Game::drawPauseButton()
 
 void Game::drawLives()
 {
-    sf::Sprite icon(GFX.player);
+    gfx::Sprite icon(GFX.player);
     auto sz = GFX.player.getSize();
     icon.setScale({0.45f, 0.45f});
     for (int i = 0; i < m_player.getLives(); ++i)
@@ -990,8 +962,8 @@ void Game::drawPowerupHUD()
     struct PuSlot
     {
         float timer;
-        const sf::Texture *tex;
-        sf::Color barCol;
+        const gfx::Texture *tex;
+        gfx::Color barCol;
         std::string label;
     };
 
@@ -1029,7 +1001,7 @@ void Game::drawPowerupHUD()
         bg.setOutlineThickness(1.f);
         m_window.draw(bg);
 
-        sf::Sprite spr(*s.tex);
+        gfx::Sprite spr(*s.tex);
         auto tsz = s.tex->getSize();
         float scale = iconSz / float(std::max(tsz.x, tsz.y));
         spr.setScale({scale, scale});
@@ -1057,7 +1029,7 @@ void Game::drawPowerupHUD()
 
             fill.setPosition({barX, barY});
 
-            sf::Color fc = s.barCol;
+            gfx::Color fc = s.barCol;
             fc.a = static_cast<std::uint8_t>(180 + ratio * 75);
             fill.setFillColor(fc);
 
@@ -1065,10 +1037,10 @@ void Game::drawPowerupHUD()
         }
 
         int secs = static_cast<int>(std::ceil(s.timer));
-        sf::Text timeText(m_font, std::to_string(secs) + "s", 13u);
+        gfx::Text timeText(m_font, std::to_string(secs) + "s", 13u);
         timeText.setFillColor(s.timer < 3.f
-                                  ? sf::Color{255, 80, 80, 255}
-                                  : sf::Color{s.barCol.r, s.barCol.g, s.barCol.b, 220});
+                                  ? gfx::Color{255, 80, 80, 255}
+                                  : gfx::Color{s.barCol.r, s.barCol.g, s.barCol.b, 220});
         timeText.setPosition({barX + barW + 8.f, barY - 6.f});
         m_window.draw(timeText);
     }
@@ -1080,7 +1052,7 @@ void Game::drawMenu()
     float pulse = std::sin(m_menuPulse * 2.2f) * 0.5f + 0.5f;
 
     {
-        sf::Text title(m_font, "SPACE INVADERS", 46u);
+        gfx::Text title(m_font, "SPACE INVADERS", 46u);
         title.setFillColor({80, 220, 255, 255});
         title.setOutlineColor({0, 60, 120, 255});
         title.setOutlineThickness(3.f);
@@ -1097,25 +1069,24 @@ void Game::drawMenu()
         const float btnY = 268.f;
         m_playButtonRect = {{cx - btnW / 2.f, btnY}, {btnW, btnH}};
 
-        sf::Vector2i mp = sf::Mouse::getPosition(m_window);
-        bool hovered = m_playButtonRect.contains(
-            sf::Vector2f{float(mp.x), float(mp.y)});
+        ::Vector2 mp = GetMousePosition();
+        bool hovered = m_playButtonRect.contains({mp.x, mp.y});
 
         RoundedRectShape btn({btnW, btnH}, 10.f);
         btn.setPosition({cx - btnW / 2.f, btnY});
-        btn.setFillColor(hovered ? sf::Color{40, 160, 255, 220}
-                                 : sf::Color{20, 80, 180, 180});
-        btn.setOutlineColor(hovered ? sf::Color{120, 220, 255, 255}
-                                    : sf::Color{60, 140, 255, 200});
+        btn.setFillColor(hovered ? gfx::Color{40, 160, 255, 220}
+                                 : gfx::Color{20, 80, 180, 180});
+        btn.setOutlineColor(hovered ? gfx::Color{120, 220, 255, 255}
+                                    : gfx::Color{60, 140, 255, 200});
         btn.setOutlineThickness(2.f);
         m_window.draw(btn);
 
-        sf::RectangleShape shine({btnW - 20.f, 6.f});
+        gfx::RectangleShape shine({btnW - 20.f, 6.f});
         shine.setPosition({cx - (btnW - 20.f) / 2.f, btnY + 4.f});
         shine.setFillColor({255, 255, 255, static_cast<std::uint8_t>(hovered ? 50 : 25)});
         m_window.draw(shine);
 
-        sf::Text playTxt(m_font, "PLAY", 26u);
+        gfx::Text playTxt(m_font, "PLAY", 26u);
         playTxt.setFillColor({255, 255, 255, 255});
         playTxt.setOutlineColor({0, 40, 100, 200});
         playTxt.setOutlineThickness(2.f);
@@ -1146,14 +1117,14 @@ void Game::drawMenu()
         panel.setOutlineThickness(1.f);
         m_window.draw(panel);
 
-        sf::Text ctrlTitle(m_font, "CONTROLS", 18u);
+        gfx::Text ctrlTitle(m_font, "CONTROLS", 18u);
         ctrlTitle.setFillColor({150, 200, 255, 200});
         auto ctb = ctrlTitle.getLocalBounds();
         ctrlTitle.setOrigin({ctb.size.x / 2.f, 0.f});
         ctrlTitle.setPosition({cx, panelY + 10.f});
         m_window.draw(ctrlTitle);
 
-        sf::RectangleShape sep({panelW - 20.f, 1.f});
+        gfx::RectangleShape sep({panelW - 20.f, 1.f});
         sep.setPosition({panelX + 10.f, panelY + headerH});
         sep.setFillColor({60, 100, 200, 100});
         m_window.draw(sep);
@@ -1170,7 +1141,7 @@ void Game::drawMenu()
             key.setOutlineThickness(1.5f);
             m_window.draw(key);
 
-            sf::RectangleShape shadow({w, 3.f});
+            gfx::RectangleShape shadow({w, 3.f});
             shadow.setPosition({kx, ky + BTN_H + 1.f});
             shadow.setFillColor({0, 0, 0, 70});
             m_window.draw(shadow);
@@ -1179,7 +1150,7 @@ void Game::drawMenu()
             if (lbl == "<" || lbl == ">")
                 fontSize = 26u;
 
-            sf::Text kt(m_font, lbl, fontSize);
+            gfx::Text kt(m_font, lbl, fontSize);
             kt.setFillColor({200, 230, 255, 255});
             auto b = kt.getLocalBounds();
             kt.setOrigin({b.position.x + b.size.x * 0.5f,
@@ -1190,7 +1161,7 @@ void Game::drawMenu()
 
         auto drawOr = [&](float ox, float oy)
         {
-            sf::Text orTxt(m_font, "or", 13u);
+            gfx::Text orTxt(m_font, "or", 13u);
             orTxt.setFillColor({140, 160, 200, 180});
             auto b = orTxt.getLocalBounds();
             orTxt.setOrigin({b.size.x / 2.f, b.size.y / 2.f});
@@ -1199,9 +1170,9 @@ void Game::drawMenu()
         };
 
         auto drawLabel = [&](const std::string &text, float lx, float ly,
-                             sf::Color col = {180, 200, 255, 200})
+                             gfx::Color col = {180, 200, 255, 200})
         {
-            sf::Text lbl(m_font, text, 13u);
+            gfx::Text lbl(m_font, text, 13u);
             lbl.setFillColor(col);
             auto b = lbl.getLocalBounds();
             lbl.setOrigin({0.f, b.size.y / 2.f});
@@ -1216,7 +1187,7 @@ void Game::drawMenu()
         float kx0 = lineX + ICON_W + COL_GAP + 10.f;
 
         {
-            sf::Sprite shipIcon(GFX.player);
+            gfx::Sprite shipIcon(GFX.player);
             auto isz = GFX.player.getSize();
             float sc = ICON_W / float(std::max(isz.x, isz.y));
             shipIcon.setScale({sc, sc});
@@ -1231,7 +1202,7 @@ void Game::drawMenu()
         drawLabel("MOVE", kx0 + BTN_W * 4 + COL_GAP * 4 + OR_W, row0Y - 2.f);
 
         {
-            sf::Sprite bulletIcon(GFX.bulletPlayer);
+            gfx::Sprite bulletIcon(GFX.bulletPlayer);
             auto bsz = GFX.bulletPlayer.getSize();
             const float BULLET_ICON_SIZE = 12.f;
             float sc = BULLET_ICON_SIZE / float(std::max(bsz.x, bsz.y));
@@ -1250,10 +1221,10 @@ void Game::drawMenu()
     }
 
     {
-        sf::Sprite star(GFX.star);
+        gfx::Sprite star(GFX.star);
         star.setScale({0.2f, 0.2f});
 
-        sf::Text hi(m_font, "BEST: " + std::to_string(m_hiScore), 15u);
+        gfx::Text hi(m_font, "BEST: " + std::to_string(m_hiScore), 15u);
         hi.setFillColor({255, 200, 60});
         auto tb = hi.getLocalBounds();
 
@@ -1268,7 +1239,7 @@ void Game::drawMenu()
 
         float alpha = std::sin(m_menuPulse * 3.f) * 0.5f + 0.5f;
         alpha = 160.f + alpha * 95.f;
-        sf::Text hint(m_font, "ENTER TO START  -  L FOR RANKING", 14u);
+        gfx::Text hint(m_font, "ENTER TO START  -  L FOR RANKING", 14u);
         hint.setFillColor({180, 180, 180, static_cast<std::uint8_t>(alpha)});
         auto pb = hint.getLocalBounds();
         hint.setOrigin({pb.size.x / 2.f, pb.size.y / 2.f});
@@ -1280,7 +1251,7 @@ void Game::drawMenu()
         const float sliderCX = float(Cfg::W) - 115.f;
         const float sliderCY = float(Cfg::H) - 38.f;
 
-        sf::Text vlbl(m_font, "VOLUME", 10u);
+        gfx::Text vlbl(m_font, "VOLUME", 10u);
         vlbl.setFillColor({120, 150, 200, 160});
         auto vb = vlbl.getLocalBounds();
         vlbl.setOrigin({vb.size.x / 2.f, 0.f});
@@ -1293,14 +1264,14 @@ void Game::drawMenu()
 
 void Game::drawPause()
 {
-    sf::RectangleShape overlay({float(Cfg::W), float(Cfg::H)});
+    gfx::RectangleShape overlay({float(Cfg::W), float(Cfg::H)});
     overlay.setFillColor({0, 0, 20, 160});
     m_window.draw(overlay);
 
     const float cx = float(Cfg::W) / 2.f;
     const float cy = float(Cfg::H) / 2.f;
 
-    sf::Text title(m_font, "PAUSED", 42u);
+    gfx::Text title(m_font, "PAUSED", 42u);
     title.setFillColor({255, 255, 255, 240});
     title.setOutlineColor({0, 0, 40, 200});
     title.setOutlineThickness(3.f);
@@ -1309,7 +1280,7 @@ void Game::drawPause()
     title.setPosition({cx, cy - 80.f});
     m_window.draw(title);
 
-    sf::RectangleShape sep({220.f, 1.f});
+    gfx::RectangleShape sep({220.f, 1.f});
     sep.setFillColor({80, 120, 255, 80});
     sep.setPosition({cx - 110.f, cy - 28.f});
     m_window.draw(sep);
@@ -1318,12 +1289,12 @@ void Game::drawPause()
     drawActionRow(cx, cy + 42.f, {"M"}, "Menu");
 
     {
-        sf::RectangleShape sep2({220.f, 1.f});
+        gfx::RectangleShape sep2({220.f, 1.f});
         sep2.setFillColor({60, 80, 180, 60});
         sep2.setPosition({cx - 110.f, cy + 95.f});
         m_window.draw(sep2);
 
-        sf::Text vlbl(m_font, "VOLUME", 12u);
+        gfx::Text vlbl(m_font, "VOLUME", 12u);
         vlbl.setFillColor({140, 170, 220, 180});
         auto vb = vlbl.getLocalBounds();
         vlbl.setOrigin({vb.size.x / 2.f, 0.f});
@@ -1336,7 +1307,7 @@ void Game::drawPause()
 
 void Game::drawGameOver()
 {
-    sf::RectangleShape overlay({float(Cfg::W), float(Cfg::H)});
+    gfx::RectangleShape overlay({float(Cfg::W), float(Cfg::H)});
     overlay.setFillColor({30, 0, 0, 180});
     m_window.draw(overlay);
 
@@ -1344,7 +1315,7 @@ void Game::drawGameOver()
     const float midY = float(Cfg::H) / 2.f;
     float pulse = std::sin(m_menuPulse * 3.f) * 0.5f + 0.5f;
 
-    sf::Text t(m_font, "GAME OVER", 46u);
+    gfx::Text t(m_font, "GAME OVER", 46u);
     t.setFillColor({255, static_cast<std::uint8_t>(30 + pulse * 40), 30, 255});
     t.setOutlineColor({100, 0, 0, 255});
     t.setOutlineThickness(3.f);
@@ -1355,7 +1326,7 @@ void Game::drawGameOver()
 
     std::ostringstream ss;
     ss << "SCORE: " << std::setw(8) << std::setfill('0') << m_player.getScore();
-    sf::Text sc(m_font, ss.str(), 20u);
+    gfx::Text sc(m_font, ss.str(), 20u);
     sc.setFillColor({200, 200, 255, 220});
     auto sb = sc.getLocalBounds();
     sc.setOrigin({sb.size.x / 2.f, sb.size.y / 2.f});
@@ -1364,7 +1335,7 @@ void Game::drawGameOver()
 
     if (m_player.getScore() >= m_hiScore && m_player.getScore() > 0)
     {
-        sf::Text hi(m_font, "NEW HI-SCORE!", 18u);
+        gfx::Text hi(m_font, "NEW HI-SCORE!", 18u);
         hi.setFillColor({255, 220, 50, static_cast<std::uint8_t>(180 + pulse * 75)});
         auto hb = hi.getLocalBounds();
         hi.setOrigin({hb.size.x / 2.f, hb.size.y / 2.f});
@@ -1382,14 +1353,14 @@ void Game::drawWin()
 {
     float pulse = std::sin(m_menuPulse * 2.5f) * 0.5f + 0.5f;
 
-    sf::RectangleShape overlay({float(Cfg::W), float(Cfg::H)});
+    gfx::RectangleShape overlay({float(Cfg::W), float(Cfg::H)});
     overlay.setFillColor({0, 20, 40, 160});
     m_window.draw(overlay);
 
     const float cx = float(Cfg::W) / 2.f;
     const float midY = float(Cfg::H) / 2.f;
 
-    sf::Text t(m_font, "YOU WIN!", 48u);
+    gfx::Text t(m_font, "YOU WIN!", 48u);
     std::uint8_t gr = static_cast<std::uint8_t>(80 + pulse * 175);
     t.setFillColor({gr, 255, static_cast<std::uint8_t>(gr / 2), 255});
     t.setOutlineColor({0, 80, 40, 255});
@@ -1399,7 +1370,7 @@ void Game::drawWin()
     t.setPosition({cx, midY - 105.f});
     m_window.draw(t);
 
-    sf::Text sub(m_font, "ALL WAVES CLEARED!", 20u);
+    gfx::Text sub(m_font, "ALL WAVES CLEARED!", 20u);
     sub.setFillColor({200, 255, 200, 220});
     auto subB = sub.getLocalBounds();
     sub.setOrigin({subB.size.x / 2.f, subB.size.y / 2.f});
@@ -1408,7 +1379,7 @@ void Game::drawWin()
 
     std::ostringstream ss;
     ss << "FINAL SCORE: " << m_player.getScore();
-    sf::Text sc(m_font, ss.str(), 18u);
+    gfx::Text sc(m_font, ss.str(), 18u);
     sc.setFillColor({255, 220, 80, 220});
     auto scb = sc.getLocalBounds();
     sc.setOrigin({scb.size.x / 2.f, scb.size.y / 2.f});
@@ -1421,16 +1392,16 @@ void Game::drawWin()
 
 void Game::drawNameEntry()
 {
-    sf::RectangleShape overlay({float(Cfg::W), float(Cfg::H)});
+    gfx::RectangleShape overlay({float(Cfg::W), float(Cfg::H)});
     overlay.setFillColor({0, 0, 20, 170});
     m_window.draw(overlay);
 
     const float cx = float(Cfg::W) / 2.f;
     const float midY = float(Cfg::H) / 2.f;
 
-    auto centered = [&](const std::string &s, unsigned size, float y, sf::Color col)
+    auto centered = [&](const std::string &s, unsigned size, float y, gfx::Color col)
     {
-        sf::Text t(m_font, s, size);
+        gfx::Text t(m_font, s, size);
         t.setFillColor(col);
         auto b = t.getLocalBounds();
         t.setOrigin({b.position.x + b.size.x / 2.f, b.position.y + b.size.y / 2.f});
@@ -1461,14 +1432,14 @@ void Game::drawNameEntry()
 
 void Game::drawRanking()
 {
-    sf::RectangleShape overlay({float(Cfg::W), float(Cfg::H)});
+    gfx::RectangleShape overlay({float(Cfg::W), float(Cfg::H)});
     overlay.setFillColor({0, 0, 20, 150});
     m_window.draw(overlay);
 
     const float cx = float(Cfg::W) / 2.f;
     float pulse = std::sin(m_menuPulse * 2.2f) * 0.5f + 0.5f;
 
-    sf::Text title(m_font, "RANKING", 46u);
+    gfx::Text title(m_font, "RANKING", 46u);
     title.setFillColor({255, 210, 60, 255});
     title.setOutlineColor({120, 70, 0, 255});
     title.setOutlineThickness(3.f);
@@ -1490,9 +1461,9 @@ void Game::drawRanking()
     panel.setOutlineThickness(1.f);
     m_window.draw(panel);
 
-    auto text = [&](const std::string &str, unsigned size, sf::Color col, float x, float y, float alignX)
+    auto text = [&](const std::string &str, unsigned size, gfx::Color col, float x, float y, float alignX)
     {
-        sf::Text t(m_font, str, size);
+        gfx::Text t(m_font, str, size);
         t.setFillColor(col);
         auto b = t.getLocalBounds();
         t.setOrigin({b.position.x + b.size.x * alignX, b.position.y + b.size.y / 2.f});
@@ -1501,24 +1472,24 @@ void Game::drawRanking()
     };
 
     const float colRank = panelX + 40.f, colName = panelX + 90.f, colScore = panelX + panelW - 30.f;
-    const sf::Color headCol{140, 170, 220, 200};
+    const gfx::Color headCol{140, 170, 220, 200};
     text("#", 13u, headCol, colRank, panelY + headerH / 2.f, 0.5f);
     text("PLAYER", 13u, headCol, colName, panelY + headerH / 2.f, 0.f);
     text("SCORE", 13u, headCol, colScore, panelY + headerH / 2.f, 1.f);
 
-    sf::RectangleShape sep({panelW - 20.f, 1.f});
+    gfx::RectangleShape sep({panelW - 20.f, 1.f});
     sep.setPosition({panelX + 10.f, panelY + headerH});
     sep.setFillColor({60, 100, 200, 100});
     m_window.draw(sep);
 
     if (!m_rankingStatus.empty())
     {
-        sf::Color col = m_rankingStatus == "RANKING OFFLINE" ? sf::Color{255, 90, 90, 230}
-                                                             : sf::Color{180, 180, 220, static_cast<std::uint8_t>(140 + pulse * 100)};
+        gfx::Color col = m_rankingStatus == "RANKING OFFLINE" ? gfx::Color{255, 90, 90, 230}
+                                                             : gfx::Color{180, 180, 220, static_cast<std::uint8_t>(140 + pulse * 100)};
         text(m_rankingStatus, 20u, col, cx, panelY + panelH / 2.f, 0.5f);
     }
 
-    const sf::Color medal[3] = {{255, 210, 60, 255}, {200, 210, 230, 255}, {220, 140, 80, 255}};
+    const gfx::Color medal[3] = {{255, 210, 60, 255}, {200, 210, 230, 255}, {220, 140, 80, 255}};
     bool highlighted = false;
     for (size_t i = 0; i < m_ranking.size() && i < 10; ++i)
     {
@@ -1538,7 +1509,7 @@ void Game::drawRanking()
             m_window.draw(bar);
         }
 
-        sf::Color col = i < 3 ? medal[i] : sf::Color{220, 225, 255, 230};
+        gfx::Color col = i < 3 ? medal[i] : gfx::Color{220, 225, 255, 230};
         unsigned size = i < 3 ? 20u : 17u;
         text(std::to_string(i + 1), size, col, colRank, midRow, 0.5f);
         text(e.playerName, size, col, colName, midRow, 0.f);

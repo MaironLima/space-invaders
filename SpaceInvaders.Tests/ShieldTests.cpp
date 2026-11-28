@@ -18,10 +18,10 @@ namespace SpaceInvadersTests
             return n;
         }
 
-        static sf::Vector2f centroDoPrimeiroBloco(const Shield &s)
+        static gfx::Vector2f centroDoPrimeiroBloco(const Shield &s)
         {
             return s.getBlocks().front().pos +
-                   sf::Vector2f{Cfg::SHIELD_BLOCK / 2.f, Cfg::SHIELD_BLOCK / 2.f};
+                   gfx::Vector2f{Cfg::SHIELD_BLOCK / 2.f, Cfg::SHIELD_BLOCK / 2.f};
         }
 
     public:
@@ -114,7 +114,7 @@ namespace SpaceInvadersTests
             s.init({0.f, 0.f});
             DamageResult r = DamageResult::Ignored;
             for (const auto &b : s.getBlocks())
-                r = s.takeDamage(3, b.pos + sf::Vector2f{Cfg::SHIELD_BLOCK / 2.f, Cfg::SHIELD_BLOCK / 2.f});
+                r = s.takeDamage(3, b.pos + gfx::Vector2f{Cfg::SHIELD_BLOCK / 2.f, Cfg::SHIELD_BLOCK / 2.f});
             Assert::IsTrue(r == DamageResult::Dead);
             Assert::IsFalse(s.isAlive());
         }

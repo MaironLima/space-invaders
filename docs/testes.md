@@ -7,11 +7,11 @@ e já está na solução (`SpaceInvaders.slnx`).
 ## Como configurar (uma vez)
 
 1. Abra `SpaceInvaders.slnx` no Visual Studio 2026.
-2. O projeto de testes procura o SFML na variável `SFML_DIR`. Se ela não existir, usa o mesmo caminho do projeto principal
-   (`C:\Users\arist\source\SFML-3.1.0`). Para usar outro caminho, defina a variável de ambiente e reinicie o Visual Studio:
+2. O projeto de testes procura o raylib (pacote `raylib-5.5_win64_msvc16`) na variável `RAYLIB_DIR`. Se ela não existir,
+   usa `C:\raylib-5.5_win64_msvc16`. Para usar outro caminho, defina a variável de ambiente e reinicie o Visual Studio:
 
    ```powershell
-   setx SFML_DIR "C:\caminho\para\SFML-3.1.0"
+   setx RAYLIB_DIR "C:\caminho\para\raylib-5.5_win64_msvc16"
    ```
 
 3. Na barra de menus, escolha **Teste → Gerenciador de Testes** (*Test Explorer*) e compile a solução na plataforma **x64**.
@@ -19,8 +19,8 @@ e já está na solução (`SpaceInvaders.slnx`).
 4. **Executar Tudo** (`Ctrl+R, A`).
 
 O projeto de testes é uma DLL que compila junto os `.cpp` do jogo que **não dependem de janela** (`Player`, `Shield`, `Bullet`,
-`Enemy`, `EnemyFactory`, `EnemyManager`, `Particle`, `Spritegen`, `SoundManager` e `Storage`). `Game.cpp` e a `main` ficam de fora. Um evento pós-build copia as DLLs do SFML
-para a pasta de saída dos testes.
+`Enemy`, `EnemyFactory`, `EnemyManager`, `Particle`, `Spritegen`, `SoundManager`, `Gfx` e `Storage`). `Game.cpp` e a `main` ficam de fora.
+O raylib é linkado estaticamente, então não há DLL para copiar.
 
 ## O que é testado
 
@@ -50,6 +50,6 @@ O `Game` captura `GameException` ao carregar e usa o valor padrão (registrando 
 ## Pendências
 
 - Quando o ranking existir, testar a (de)serialização JSON do `ScoreEntry` e o `RankingClient` com uma resposta de rede simulada.
-- Os testes de `Player`/`Shield`/`Bullet`/`Enemy`/`EnemyManager` usam as classes do SFML; se o ambiente de testes não tiver as DLLs do SFML ao lado do binário,
-  o carregamento falha antes de qualquer teste rodar (o evento pós-build resolve isso na máquina de desenvolvimento).
+- Os testes de `Player`/`Shield`/`Bullet`/`Enemy`/`EnemyManager` usam os tipos da camada `gfx` (`Gfx.h`), que não inclui o `raylib.h`;
+  só o link precisa do `raylib.lib`.
 - Em Linux/macOS o Microsoft C++ Unit Test Framework não existe: os testes rodam no Visual Studio (Windows). O jogo em si compila nas três plataformas com CMake.

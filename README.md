@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  👾 Um clone moderno de Space Invaders feito em C++ e SFML, com ranking online.
+  👾 Um clone moderno de Space Invaders feito em C++ e raylib, com ranking online. Roda no desktop e no browser (WebAssembly).
 </p>
 
 <br/>
@@ -32,7 +32,7 @@ e o reorganizamos para aplicar os conceitos da disciplina:
 - **Interface e polimorfismo:** `Damageable`, implementada por `Player`, `Enemy` e `Shield`.
 - **Padrões de projeto:** `EnemyFactory` (Factory) e `SoundManager` (Singleton), justificados na seção "Padrões de projeto".
 - **Tratamento de exceções:** hierarquia `GameException` (veja a seção "Tratamento de exceções").
-- **Extras:** GUI (SFML), banco de dados e API REST (libcurl) para o ranking online.
+- **Extras:** GUI (raylib), banco de dados e API REST para o ranking online, versão web (WebAssembly).
 - **Testes unitários:** Microsoft C++ Unit Test Framework.
 
 **Equipe:** Aristofany Herderson Gomes de Souto Menezes, Leonardo Rosendo Faustino e Mairon Lima de Melo.
@@ -48,7 +48,8 @@ e o reorganizamos para aplicar os conceitos da disciplina:
 # 🧪 Tecnologias
 
 - C++20
-- SFML 3.1 (gráficos, janela e áudio)
+- raylib 5.5 (gráficos, janela e áudio), atrás da camada `gfx` (`SpaceInvaders/Gfx.h`)
+- Emscripten (build para o browser)
 - CMake 3.21+ (Linux, Windows e macOS)
 - Visual Studio 2026 (opcional, também usado para os testes)
 - Microsoft C++ Unit Test Framework (testes)
@@ -92,29 +93,40 @@ cd space-invaders
 
 ## Linux, macOS e Windows (CMake)
 
-Requisitos: compilador C++20 (GCC 11+, Clang 13+ ou MSVC 2022+), CMake 3.21+ e Git. Se o SFML 3 não estiver instalado, o CMake baixa e compila o SFML 3.1.0 sozinho.
+Requisitos: compilador C++20 (GCC 11+, Clang 13+ ou MSVC 2022+), CMake 3.21+ e Git. Se o raylib 5.5 não estiver instalado, o CMake baixa e compila sozinho.
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
 
-No Linux, o SFML compilado a partir do código-fonte precisa das bibliotecas de desenvolvimento do sistema. Em Debian/Ubuntu:
+No Linux, o raylib compilado a partir do código-fonte precisa das bibliotecas de desenvolvimento do X11 e do OpenGL. Em Debian/Ubuntu:
 
 ```bash
-sudo apt install libxrandr-dev libxcursor-dev libxi-dev libudev-dev libgl1-mesa-dev libfreetype-dev libharfbuzz-dev libopenal-dev libvorbis-dev libflac-dev
+sudo apt install libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
 ```
 
-Para usar um SFML já instalado, passe `-DCMAKE_PREFIX_PATH=/caminho/do/SFML`. A pasta `SpaceInvaders/assets/` é copiada para ao lado do executável após o build.
+Para usar um raylib já instalado, passe `-DCMAKE_PREFIX_PATH=/caminho/do/raylib`. A pasta `SpaceInvaders/assets/` é copiada para ao lado do executável após o build.
 
 ## Visual Studio (Windows)
 
-1. Baixe o **SFML 3.1** (Visual C++, 64 bits) e extraia em uma pasta.
-2. Ajuste os diretórios de include e lib do SFML nas propriedades do projeto `SpaceInvaders` (hoje apontam para `C:\Users\arist\source\SFML-3.1.0`).
-3. Copie as DLLs do SFML (`sfml-*-d.dll` no Debug, `sfml-*.dll` no Release) para a pasta do executável.
-4. Abra `SpaceInvaders.slnx` no **Visual Studio 2026**, escolha **x64** e compile/execute.
+1. Baixe o **raylib 5.5** para Visual C++ (`raylib-5.5_win64_msvc16.zip`, nas releases do raylib no GitHub) e extraia em uma pasta.
+2. Defina a variável de ambiente `RAYLIB_DIR` com essa pasta (o padrão é `C:\raylib-5.5_win64_msvc16`) e reinicie o Visual Studio. O raylib é estático: não há DLL para copiar.
+3. Abra `SpaceInvaders.slnx` no **Visual Studio 2026**, escolha **x64** e compile/execute.
 
 O executável precisa encontrar a pasta `assets/` no diretório de trabalho.
+
+## Browser (WebAssembly)
+
+Com o [emsdk](https://emscripten.org/docs/getting_started/downloads.html) ativo:
+
+```bash
+emcmake cmake -S . -B build-web -G Ninja
+cmake --build build-web
+cd server && npm start      # jogo em http://localhost:3004, ranking em http://localhost:3004/ranking
+```
+
+Hospedagem em VPS (Oracle Cloud + Arch Linux, porta 3004): veja [docs/deploy-web.md](docs/deploy-web.md).
 
 <br/>
 

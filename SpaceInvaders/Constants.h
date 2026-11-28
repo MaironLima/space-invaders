@@ -1,14 +1,22 @@
 #pragma once
-#include <SFML/Graphics.hpp>
+#include "Gfx.h"
 
 namespace Cfg
 {
     // Window
     constexpr unsigned W = 900, H = 700;
     constexpr const char *TITLE = "SpaceInvaders";
-    // Servidor do ranking (pasta server/ do repositorio)
+    // Servidor do ranking (pasta server/ do repositorio). No browser o jogo usa o
+    // proprio endereco de onde foi carregado, entao estes dois valores sao so do desktop.
     constexpr const wchar_t *RANKING_HOST = L"localhost";
-    constexpr unsigned short RANKING_PORT = 3000;
+    constexpr unsigned short RANKING_PORT = 3004;
+
+    // Pasta do hiscore.dat e settings.dat. No browser e o IndexedDB montado em /save (web/pre.js).
+#ifdef __EMSCRIPTEN__
+    constexpr const char *SAVE_DIR = "/save/";
+#else
+    constexpr const char *SAVE_DIR = "";
+#endif
 
     // Player
     constexpr int MAX_WAVES = 5;
@@ -80,11 +88,11 @@ namespace Cfg
     constexpr float KAMIKAZE_DIVE_WAVE = 0.003f;
 
     // Colors
-    inline sf::Color COL_DRONE{255, 60, 60, 255};
-    inline sf::Color COL_INVADER{60, 255, 80, 255};
-    inline sf::Color COL_BRUTE{60, 140, 255, 255};
-    inline sf::Color COL_KAMIKAZE{255, 160, 20, 255};
-    inline sf::Color COL_ELITE{200, 60, 255, 255};
-    inline sf::Color COL_UFO{255, 220, 40, 255};
-    inline sf::Color COL_PLAYER{80, 220, 255, 255};
+    inline gfx::Color COL_DRONE{255, 60, 60, 255};
+    inline gfx::Color COL_INVADER{60, 255, 80, 255};
+    inline gfx::Color COL_BRUTE{60, 140, 255, 255};
+    inline gfx::Color COL_KAMIKAZE{255, 160, 20, 255};
+    inline gfx::Color COL_ELITE{200, 60, 255, 255};
+    inline gfx::Color COL_UFO{255, 220, 40, 255};
+    inline gfx::Color COL_PLAYER{80, 220, 255, 255};
 }

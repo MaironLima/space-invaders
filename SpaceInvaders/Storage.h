@@ -2,7 +2,7 @@
 #include <string>
 
 // Leitura/gravacao dos arquivos de dados locais (hiscore.dat e settings.dat).
-// Nao depende de SFML, entao pode ser testada sem janela/audio.
+// Nao depende da biblioteca grafica, entao pode ser testada sem janela/audio.
 //
 // Convencao:
 //  - arquivo inexistente NAO e erro (primeira execucao): devolve o valor padrao;

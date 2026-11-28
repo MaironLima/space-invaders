@@ -1,11 +1,12 @@
 #include "Spritegen.h"
 #include "Constants.h"
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 
 TextureBank GFX;
 
-static void fillPixel(sf::Image &img, int x, int y, sf::Color c)
+static void fillPixel(gfx::Image &img, int x, int y, gfx::Color c)
 {
     if (x >= 0 && y >= 0 &&
         x < static_cast<int>(img.getSize().x) &&
@@ -13,14 +14,14 @@ static void fillPixel(sf::Image &img, int x, int y, sf::Color c)
         img.setPixel({static_cast<unsigned>(x), static_cast<unsigned>(y)}, c);
 }
 
-static void fillRect(sf::Image &img, int x, int y, int w, int h, sf::Color c)
+static void fillRect(gfx::Image &img, int x, int y, int w, int h, gfx::Color c)
 {
     for (int dy = 0; dy < h; dy++)
         for (int dx = 0; dx < w; dx++)
             fillPixel(img, x + dx, y + dy, c);
 }
 
-static void drawCircle(sf::Image &img, int cx, int cy, int r, sf::Color c, bool filled = true)
+static void drawCircle(gfx::Image &img, int cx, int cy, int r, gfx::Color c, bool filled = true)
 {
     for (int dy = -r; dy <= r; dy++)
         for (int dx = -r; dx <= r; dx++)
@@ -32,22 +33,22 @@ static void drawCircle(sf::Image &img, int cx, int cy, int r, sf::Color c, bool 
         for (int dy = -ir; dy <= ir; dy++)
             for (int dx = -ir; dx <= ir; dx++)
                 if (dx * dx + dy * dy <= ir * ir)
-                    fillPixel(img, cx + dx, cy + dy, sf::Color::Transparent);
+                    fillPixel(img, cx + dx, cy + dy, gfx::Color::Transparent);
     }
 }
 
-static sf::Texture fromImage(sf::Image &img)
+static gfx::Texture fromImage(gfx::Image &img)
 {
-    sf::Texture tex;
+    gfx::Texture tex;
     tex.loadFromImage(img);
     tex.setSmooth(false);
     return tex;
 }
 
-static void addGlow(sf::Image &img, sf::Color glowCol, int radius = 2)
+static void addGlow(gfx::Image &img, gfx::Color glowCol, int radius = 2)
 {
-    sf::Image copy = img;
-    sf::Vector2u sz = img.getSize();
+    gfx::Image copy = img;
+    gfx::Vector2u sz = img.getSize();
     for (unsigned y = 0; y < sz.y; ++y)
     {
         for (unsigned x = 0; x < sz.x; ++x)
@@ -64,12 +65,12 @@ static void addGlow(sf::Image &img, sf::Color glowCol, int radius = 2)
                             nx >= static_cast<int>(sz.x) ||
                             ny >= static_cast<int>(sz.y))
                             continue;
-                        sf::Color cur = img.getPixel({(unsigned)nx, (unsigned)ny});
+                        gfx::Color cur = img.getPixel({(unsigned)nx, (unsigned)ny});
                         if (cur.a == 0)
                         {
                             float dist = std::sqrt(float(dx * dx + dy * dy));
                             float alpha = std::max(0.f, 1.f - dist / (radius + 1));
-                            sf::Color glow = glowCol;
+                            gfx::Color glow = glowCol;
                             glow.a = static_cast<std::uint8_t>(80 * alpha);
                             img.setPixel({(unsigned)nx, (unsigned)ny}, glow);
                         }
@@ -80,7 +81,7 @@ static void addGlow(sf::Image &img, sf::Color glowCol, int radius = 2)
     }
 }
 
-bool TextureBank::tryLoad(sf::Texture &tex, const std::string &path)
+bool TextureBank::tryLoad(gfx::Texture &tex, const std::string &path)
 {
     if (tex.loadFromFile(path))
     {
@@ -91,22 +92,22 @@ bool TextureBank::tryLoad(sf::Texture &tex, const std::string &path)
     return false;
 }
 
-sf::Texture TextureBank::makePlayer()
+gfx::Texture TextureBank::makePlayer()
 {
     const int W = 48, H = 40;
-    sf::Image img({(unsigned)W, (unsigned)H}, sf::Color::Transparent);
-    sf::Color base = Cfg::COL_PLAYER;
-    sf::Color dark{20, 80, 120, 255};
-    sf::Color hi{200, 245, 255, 255};
+    gfx::Image img({(unsigned)W, (unsigned)H}, gfx::Color::Transparent);
+    gfx::Color base = Cfg::COL_PLAYER;
+    gfx::Color dark{20, 80, 120, 255};
+    gfx::Color hi{200, 245, 255, 255};
     drawCircle(img, W / 2, 10, 5, hi);
-    drawCircle(img, W / 2, 10, 3, sf::Color{120, 200, 255, 255});
+    drawCircle(img, W / 2, 10, 3, gfx::Color{120, 200, 255, 255});
     for (int row = 8; row <= 28; ++row)
     {
         float t = float(row - 8) / 20.f;
         int half = static_cast<int>(2.f + t * 14.f);
         for (int dx = -half; dx <= half; ++dx)
         {
-            sf::Color c = base;
+            gfx::Color c = base;
             if (std::abs(dx) >= half - 1)
                 c = hi;
             if (std::abs(dx) <= 1)
@@ -120,7 +121,7 @@ sf::Texture TextureBank::makePlayer()
         int span = static_cast<int>(12 + t * 4);
         for (int dx = span; dx >= 0; --dx)
         {
-            sf::Color c = (dx == span) ? hi : base;
+            gfx::Color c = (dx == span) ? hi : base;
             fillPixel(img, W / 2 - 14 - dx, row, c);
             fillPixel(img, W / 2 + 14 + dx, row, c);
         }
@@ -133,10 +134,10 @@ sf::Texture TextureBank::makePlayer()
     return fromImage(img);
 }
 
-sf::Texture TextureBank::makeBullet(sf::Color col, float w, float h)
+gfx::Texture TextureBank::makeBullet(gfx::Color col, float w, float h)
 {
-    sf::Image img({(unsigned)w, (unsigned)h}, sf::Color::Transparent);
-    sf::Color core{255, 255, 255, 255};
+    gfx::Image img({(unsigned)w, (unsigned)h}, gfx::Color::Transparent);
+    gfx::Color core{255, 255, 255, 255};
     for (int y = 0; y < (int)h; ++y)
     {
         for (int x = 0; x < (int)w; ++x)
@@ -155,10 +156,10 @@ sf::Texture TextureBank::makeBullet(sf::Color col, float w, float h)
     return fromImage(img);
 }
 
-sf::Texture TextureBank::makeEnemy(EnemyType t)
+gfx::Texture TextureBank::makeEnemy(EnemyType t)
 {
     int W = 36, H = 28;
-    sf::Color base, hi, eye;
+    gfx::Color base, hi, eye;
     switch (t)
     {
     case EnemyType::Drone:
@@ -204,7 +205,7 @@ sf::Texture TextureBank::makeEnemy(EnemyType t)
         H = 22;
         break;
     }
-    sf::Image img({(unsigned)W, (unsigned)H}, sf::Color::Transparent);
+    gfx::Image img({(unsigned)W, (unsigned)H}, gfx::Color::Transparent);
     if (t == EnemyType::UFO)
     {
         drawCircle(img, W / 2, H / 2 + 2, W / 2 - 2, base);
@@ -250,11 +251,11 @@ sf::Texture TextureBank::makeEnemy(EnemyType t)
     return fromImage(img);
 }
 
-sf::Texture TextureBank::makeShieldTile(int damage)
+gfx::Texture TextureBank::makeShieldTile(int damage)
 {
     const int S = static_cast<int>(Cfg::SHIELD_BLOCK);
-    sf::Image img({(unsigned)S, (unsigned)S}, sf::Color::Transparent);
-    sf::Color col;
+    gfx::Image img({(unsigned)S, (unsigned)S}, gfx::Color::Transparent);
+    gfx::Color col;
     switch (damage)
     {
     case 0:
@@ -277,21 +278,21 @@ sf::Texture TextureBank::makeShieldTile(int damage)
         {
             int cx = (i * 3 + 1) % (S - 1);
             int cy = (i * 5 + 2) % (S - 1);
-            fillPixel(img, cx, cy, sf::Color::Transparent);
+            fillPixel(img, cx, cy, gfx::Color::Transparent);
         }
     }
     return fromImage(img);
 }
 
-sf::Texture TextureBank::makeExplosionFrame(int frame)
+gfx::Texture TextureBank::makeExplosionFrame(int frame)
 {
     const int S = 48;
-    sf::Image img({(unsigned)S, (unsigned)S}, sf::Color::Transparent);
+    gfx::Image img({(unsigned)S, (unsigned)S}, gfx::Color::Transparent);
     float t = float(frame) / 3.f;
     int r = static_cast<int>(4 + t * 18);
-    sf::Color core{255, 255, 200, static_cast<std::uint8_t>(255 * (1.f - t * 0.6f))};
-    sf::Color mid{255, 160, 20, static_cast<std::uint8_t>(200 * (1.f - t))};
-    sf::Color outer{200, 40, 10, static_cast<std::uint8_t>(150 * (1.f - t))};
+    gfx::Color core{255, 255, 200, static_cast<std::uint8_t>(255 * (1.f - t * 0.6f))};
+    gfx::Color mid{255, 160, 20, static_cast<std::uint8_t>(200 * (1.f - t))};
+    gfx::Color outer{200, 40, 10, static_cast<std::uint8_t>(150 * (1.f - t))};
     drawCircle(img, S / 2, S / 2, r + 4, outer);
     drawCircle(img, S / 2, S / 2, r, mid);
     drawCircle(img, S / 2, S / 2, r / 2, core);
@@ -299,12 +300,12 @@ sf::Texture TextureBank::makeExplosionFrame(int frame)
     return fromImage(img);
 }
 
-sf::Texture TextureBank::makePowerup(sf::Color col, const std::string &)
+gfx::Texture TextureBank::makePowerup(gfx::Color col, const std::string &)
 {
     const int S = 20;
-    sf::Image img({(unsigned)S, (unsigned)S}, sf::Color::Transparent);
+    gfx::Image img({(unsigned)S, (unsigned)S}, gfx::Color::Transparent);
     drawCircle(img, S / 2, S / 2, S / 2 - 1, col);
-    sf::Color inner{
+    gfx::Color inner{
         static_cast<std::uint8_t>(col.r / 3),
         static_cast<std::uint8_t>(col.g / 3),
         static_cast<std::uint8_t>(col.b / 3), 200};

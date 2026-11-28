@@ -1,19 +1,19 @@
 #pragma once
-#include <SFML/Graphics.hpp>
+#include "Gfx.h"
 #include <vector>
 
 struct Particle
 {
-    sf::Vector2f pos, vel;
-    sf::Color color;
+    gfx::Vector2f pos, vel;
+    gfx::Color color;
     float life, maxLife, size;
 };
 
 struct FloatingText
 {
-    sf::Vector2f pos, vel;
+    gfx::Vector2f pos, vel;
     std::string text;
-    sf::Color color;
+    gfx::Color color;
     float life, maxLife;
     unsigned fontSize;
 };
@@ -21,15 +21,15 @@ struct FloatingText
 class ParticleSystem
 {
 public:
-    void spawnExplosion(sf::Vector2f pos, sf::Color col, int count = 38);
-    void spawnHit(sf::Vector2f pos, sf::Color col);
-    void addFloatingScore(sf::Vector2f pos, int score, sf::Color col);
+    void spawnExplosion(gfx::Vector2f pos, gfx::Color col, int count = 38);
+    void spawnHit(gfx::Vector2f pos, gfx::Color col);
+    void addFloatingScore(gfx::Vector2f pos, int score, gfx::Color col);
     void update(float dt);
-    void draw(sf::RenderTarget &rt, const sf::Font &font) const;
+    void draw(gfx::RenderTarget &rt, const gfx::Font &font) const;
     void clear();
 
 private:
-    mutable sf::VertexArray m_verts;
+    mutable gfx::VertexArray m_verts;
     std::vector<Particle> m_particles;
     std::vector<FloatingText> m_texts;
 };

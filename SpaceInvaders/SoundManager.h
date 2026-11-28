@@ -1,9 +1,6 @@
 #pragma once
-#include <SFML/Audio.hpp>
-#include <array>
 #include <memory>
 #include <string>
-#include <vector>
 
 enum class SoundId
 {
@@ -46,32 +43,31 @@ public:
     void startMusic(const std::string &file, float vol = 35.f);
     void stopMusic();
 
+    // Alimenta os sons em streaming (musica e loop do UFO). Chamar uma vez por quadro.
+    void update();
+
     void setMasterVolume(float v);
     float getMasterVolume() const { return m_masterVol; }
 
 private:
     SoundManager();
+    ~SoundManager();
 
     static constexpr std::size_t kSoundCount = static_cast<std::size_t>(SoundId::Count);
     static constexpr std::size_t kVoicePoolSize = 32;
 
     static const char *fileNameFor(SoundId id);
+    static std::string pathFor(SoundId id);
 
-    std::array<sf::SoundBuffer, kSoundCount> m_buffers;
-    std::array<bool, kSoundCount> m_loaded{};
+    // Sons do raylib ficam em SoundManager.cpp, para este header nao depender do raylib.
+    struct Impl;
+    std::unique_ptr<Impl> m;
 
-    std::vector<sf::Sound> m_pool;
-    std::vector<float> m_poolBaseVol;
     std::size_t m_nextVoice = 0;
-
     float m_loopBaseVol = 55.f;
     float m_musicBaseVol = 35.f;
     float m_masterVol = 80.f;
-
-    std::unique_ptr<sf::Sound> m_loopSound;
     SoundId m_loopId = SoundId::Count;
-
-    std::unique_ptr<sf::Music> m_music;
 };
 
 #define SFX SoundManager::instance()

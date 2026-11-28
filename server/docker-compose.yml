@@ -1,0 +1,17 @@
+# Sobe so o Node. O banco e o PostgreSQL que ja roda na VPS (usuario e banco proprios).
+services:
+  space-invaders:
+    build: .
+    container_name: space-invaders
+    restart: unless-stopped
+    # Rede do host: o contêiner enxerga o Postgres em localhost:5432 sem mudar a
+    # configuracao dele (listen_addresses / pg_hba.conf), e ja ouve direto na porta 3004.
+    network_mode: host
+    env_file: .env # DATABASE_URL e PORT=3004
+    mem_limit: 128m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "2"
