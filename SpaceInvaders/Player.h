@@ -1,5 +1,5 @@
 #pragma once
-#include <SFML/Graphics.hpp>
+#include "Gfx.h"
 #include "Bullet.h"
 #include "Particle.h"
 #include "Constants.h"
@@ -11,14 +11,14 @@ class Player : public Damageable
 public:
     void init();
     void update(float dt, BulletManager &bullets, ParticleSystem &fx);
-    void draw(sf::RenderTarget &rt) const;
+    void draw(gfx::RenderTarget &rt) const;
 
-    DamageResult takeDamage(int amount, sf::Vector2f impact) override;
+    DamageResult takeDamage(int amount, gfx::Vector2f impact) override;
     void applyPowerup(PowerupType pu);
 
-    sf::FloatRect getBounds() const override;
-    bool isHitBy(sf::Vector2f point, float radius) const override;
-    sf::Vector2f getPos() const { return m_pos; }
+    gfx::FloatRect getBounds() const override;
+    bool isHitBy(gfx::Vector2f point, float radius) const override;
+    gfx::Vector2f getPos() const { return m_pos; }
     int getLives() const { return m_lives; }
     int getScore() const { return m_score; }
     void addScore(int s) { m_score += s; }
@@ -34,10 +34,10 @@ public:
 
     bool hasLifeNotif() const { return m_lifeNotifTimer > 0.f; }
     float lifeNotifAlpha() const;
-    sf::Vector2f lifeNotifPos() const;
+    gfx::Vector2f lifeNotifPos() const;
 
 private:
-    sf::Vector2f m_pos;
+    gfx::Vector2f m_pos;
     int m_lives = Cfg::PLAYER_LIVES;
     int m_score = 0;
     float m_shootTimer = 0.f;

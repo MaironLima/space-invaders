@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/scores", "destination": "http://SEU_IP_DA_VPS:3004/scores" },
+    { "source": "/scores/stream", "destination": "http://SEU_IP_DA_VPS:3004/scores/stream" },
+    { "source": "/ranking", "destination": "http://SEU_IP_DA_VPS:3004/ranking" }
+  ]
+}

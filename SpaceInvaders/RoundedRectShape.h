@@ -1,31 +1,28 @@
 #pragma once
-#include <SFML/Graphics.hpp>
+#include "Gfx.h"
 #include <cstddef>
-#include <algorithm>
 
-class RoundedRectShape : public sf::Shape
+class RoundedRectShape : public gfx::Shape
 {
 public:
-    explicit RoundedRectShape(sf::Vector2f size = {100.f, 40.f},
+    explicit RoundedRectShape(gfx::Vector2f size = {100.f, 40.f},
                               float radius = 8.f,
                               std::size_t cornerPoints = 10u);
 
-    void setSize(sf::Vector2f size);
+    void setSize(gfx::Vector2f size);
     void setCornerRadius(float radius);
     void setCornerPointCount(std::size_t points);
 
-    sf::Vector2f getSize() const { return m_size; }
+    gfx::Vector2f getSize() const { return m_size; }
     float getCornerRadius() const { return m_radius; }
     std::size_t getCornerPointCount() const { return m_points; }
 
-    std::size_t getPointCount() const override;
-    sf::Vector2f getPoint(std::size_t index) const override;
+    void draw() const;
 
 private:
-    sf::Vector2f m_size;
+    gfx::Vector2f m_size;
     float m_radius;
     std::size_t m_points;
 
-    static float clampRadius(float r, sf::Vector2f sz);
-    void rebuild();
+    static float clampRadius(float r, gfx::Vector2f sz);
 };

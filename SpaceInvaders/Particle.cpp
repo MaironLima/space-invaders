@@ -1,6 +1,7 @@
 #include "Particle.h"
 #include "Constants.h"
 #include <cstdlib>
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 
@@ -10,7 +11,7 @@ static float rnd(float lo, float hi)
 }
 static float rndAngle() { return rnd(0, 2.f * 3.14159f); }
 
-void ParticleSystem::spawnExplosion(sf::Vector2f pos, sf::Color col, int count)
+void ParticleSystem::spawnExplosion(gfx::Vector2f pos, gfx::Color col, int count)
 {
     for (int i = 0; i < count; ++i)
     {
@@ -18,7 +19,7 @@ void ParticleSystem::spawnExplosion(sf::Vector2f pos, sf::Color col, int count)
         float spd = rnd(40.f, 220.f);
         float life = rnd(0.4f, Cfg::PART_LIFETIME);
         float sz = rnd(1.5f, 5.f);
-        sf::Color c = col;
+        gfx::Color c = col;
         c.a = 255;
         if (i < count / 4)
         {
@@ -36,7 +37,7 @@ void ParticleSystem::spawnExplosion(sf::Vector2f pos, sf::Color col, int count)
     }
 }
 
-void ParticleSystem::spawnHit(sf::Vector2f pos, sf::Color col)
+void ParticleSystem::spawnHit(gfx::Vector2f pos, gfx::Color col)
 {
     for (int i = 0; i < 10; ++i)
     {
@@ -52,7 +53,7 @@ void ParticleSystem::spawnHit(sf::Vector2f pos, sf::Color col)
     }
 }
 
-void ParticleSystem::addFloatingScore(sf::Vector2f pos, int score, sf::Color col)
+void ParticleSystem::addFloatingScore(gfx::Vector2f pos, int score, gfx::Color col)
 {
     std::string s = "+" + std::to_string(score);
     m_texts.push_back({pos, {0.f, -42.f}, s, col, 1.2f, 1.2f, 14u});
@@ -90,14 +91,14 @@ void ParticleSystem::update(float dt)
         m_texts.end());
 }
 
-void ParticleSystem::draw(sf::RenderTarget &rt, const sf::Font &font) const
+void ParticleSystem::draw(gfx::RenderTarget &rt, const gfx::Font &font) const
 {
     if (!m_particles.empty())
     {
         const std::size_t needed = m_particles.size() * 6;
         if (m_verts.getVertexCount() != needed)
         {
-            m_verts.setPrimitiveType(sf::PrimitiveType::Triangles);
+            m_verts.setPrimitiveType(gfx::PrimitiveType::Triangles);
             m_verts.resize(needed);
         }
 
@@ -106,8 +107,8 @@ void ParticleSystem::draw(sf::RenderTarget &rt, const sf::Font &font) const
             const auto &p = m_particles[i];
             float r = p.size * 0.5f;
             std::size_t vi = i * 6;
-            sf::Vector2f tl{p.pos.x - r, p.pos.y - r}, tr{p.pos.x + r, p.pos.y - r};
-            sf::Vector2f br{p.pos.x + r, p.pos.y + r}, bl{p.pos.x - r, p.pos.y + r};
+            gfx::Vector2f tl{p.pos.x - r, p.pos.y - r}, tr{p.pos.x + r, p.pos.y - r};
+            gfx::Vector2f br{p.pos.x + r, p.pos.y + r}, bl{p.pos.x - r, p.pos.y + r};
             m_verts[vi + 0] = {tl, p.color};
             m_verts[vi + 1] = {tr, p.color};
             m_verts[vi + 2] = {br, p.color};
@@ -120,7 +121,7 @@ void ParticleSystem::draw(sf::RenderTarget &rt, const sf::Font &font) const
 
     for (const auto &t : m_texts)
     {
-        sf::Text txt(font, t.text, t.fontSize);
+        gfx::Text txt(font, t.text, t.fontSize);
         txt.setFillColor(t.color);
         txt.setOutlineColor({0, 0, 0, t.color.a});
         txt.setOutlineThickness(1.f);

@@ -11,7 +11,7 @@ namespace
     constexpr float UFO_MARGIN = 80.f;
 }
 
-Enemy::Enemy(EnemyType type, sf::Vector2f base, int hp, int wave)
+Enemy::Enemy(EnemyType type, gfx::Vector2f base, int hp, int wave)
     : m_pos(base), m_base(base), m_type(type), m_hp(hp), m_maxHp(hp)
 {
     auto sz = GFX.enemy[static_cast<std::size_t>(type)].getSize();
@@ -28,7 +28,7 @@ Enemy::Enemy(EnemyType type, sf::Vector2f base, int hp, int wave)
     m_shootTimer = Rng::range(0.f, m_shootInterval);
 }
 
-void Enemy::update(float dt, sf::Vector2f playerPos, const FormationState &form, BulletManager &bullets)
+void Enemy::update(float dt, gfx::Vector2f playerPos, const FormationState &form, BulletManager &bullets)
 {
     if (m_hitFlash > 0.f)
         m_hitFlash -= dt;
@@ -50,7 +50,7 @@ void Enemy::updateExplosion(float dt)
         m_exploding = false;
 }
 
-DamageResult Enemy::takeDamage(int amount, sf::Vector2f)
+DamageResult Enemy::takeDamage(int amount, gfx::Vector2f)
 {
     if (!m_alive || amount <= 0)
         return DamageResult::Ignored;
@@ -64,23 +64,23 @@ DamageResult Enemy::takeDamage(int amount, sf::Vector2f)
     return DamageResult::Dead;
 }
 
-bool Enemy::isHitBy(sf::Vector2f point, float radius) const
+bool Enemy::isHitBy(gfx::Vector2f point, float radius) const
 {
     return std::abs(point.x - m_pos.x) <= m_halfW + radius &&
            std::abs(point.y - m_pos.y) <= m_halfH + radius;
 }
 
-sf::FloatRect Enemy::getBounds() const
+gfx::FloatRect Enemy::getBounds() const
 {
     return {{m_pos.x - m_halfW, m_pos.y - m_halfH}, {m_halfW * 2.f, m_halfH * 2.f}};
 }
 
-bool Enemy::rams(sf::Vector2f) const
+bool Enemy::rams(gfx::Vector2f) const
 {
     return false;
 }
 
-void Enemy::place(const FormationState &form, sf::Vector2f extra)
+void Enemy::place(const FormationState &form, gfx::Vector2f extra)
 {
     m_pos.x = m_base.x + form.offsetX + extra.x;
     m_pos.y = m_base.y + form.stepY + extra.y;
@@ -110,7 +110,7 @@ void Enemy::kill()
     m_explodeFrame = 0;
 }
 
-void Drone::move(float, sf::Vector2f, const FormationState &form)
+void Drone::move(float, gfx::Vector2f, const FormationState &form)
 {
     place(form, {std::sin(m_phase * 3.2f) * 14.f, 0.f});
 }
@@ -120,7 +120,7 @@ void Drone::attack(BulletManager &bullets)
     fireStraight(bullets);
 }
 
-void Invader::move(float, sf::Vector2f, const FormationState &form)
+void Invader::move(float, gfx::Vector2f, const FormationState &form)
 {
     place(form, {0.f, 0.f});
 }
@@ -130,7 +130,7 @@ void Invader::attack(BulletManager &bullets)
     fireStraight(bullets);
 }
 
-void Brute::move(float, sf::Vector2f, const FormationState &form)
+void Brute::move(float, gfx::Vector2f, const FormationState &form)
 {
     place(form, {std::sin(m_phase * 0.8f) * 8.f, std::cos(m_phase * 0.6f) * 6.f});
 }
@@ -140,11 +140,11 @@ void Brute::attack(BulletManager &bullets)
     fireStraight(bullets);
 }
 
-void Kamikaze::move(float dt, sf::Vector2f playerPos, const FormationState &form)
+void Kamikaze::move(float dt, gfx::Vector2f playerPos, const FormationState &form)
 {
     if (m_diving)
     {
-        sf::Vector2f dir = playerPos - m_pos;
+        gfx::Vector2f dir = playerPos - m_pos;
         float len = std::hypot(dir.x, dir.y);
         if (len > 1.f)
             dir /= len;
@@ -174,15 +174,15 @@ void Kamikaze::attack(BulletManager &bullets)
     fireStraight(bullets);
 }
 
-bool Kamikaze::rams(sf::Vector2f playerPos) const
+bool Kamikaze::rams(gfx::Vector2f playerPos) const
 {
     if (!isAlive() || !m_diving)
         return false;
-    sf::Vector2f d = m_pos - playerPos;
+    gfx::Vector2f d = m_pos - playerPos;
     return d.x * d.x + d.y * d.y <= KAMIKAZE_HIT_RADIUS * KAMIKAZE_HIT_RADIUS;
 }
 
-void Elite::move(float, sf::Vector2f, const FormationState &form)
+void Elite::move(float, gfx::Vector2f, const FormationState &form)
 {
     place(form, {std::sin(m_phase * 1.1f) * 22.f, std::sin(m_phase * 0.7f) * 10.f});
 }
@@ -191,8 +191,8 @@ void Elite::attack(BulletManager &bullets)
 {
     fireStraight(bullets);
 
-    sf::Vector2f left{-80.f, Cfg::ENEMY_BULLET_SPD};
-    sf::Vector2f right{80.f, Cfg::ENEMY_BULLET_SPD};
+    gfx::Vector2f left{-80.f, Cfg::ENEMY_BULLET_SPD};
+    gfx::Vector2f right{80.f, Cfg::ENEMY_BULLET_SPD};
     float mag = std::hypot(left.x, left.y);
     left /= mag / Cfg::ENEMY_BULLET_SPD;
     right /= mag / Cfg::ENEMY_BULLET_SPD;
@@ -200,14 +200,14 @@ void Elite::attack(BulletManager &bullets)
     bullets.getAll().push_back({m_pos, right, BulletOwner::Enemy, true, color()});
 }
 
-void UFO::move(float dt, sf::Vector2f, const FormationState &)
+void UFO::move(float dt, gfx::Vector2f, const FormationState &)
 {
     m_pos.x += m_dir * Cfg::UFO_SPEED * dt;
 }
 
-bool UFO::isHitBy(sf::Vector2f point, float radius) const
+bool UFO::isHitBy(gfx::Vector2f point, float radius) const
 {
-    sf::Vector2f d = point - m_pos;
+    gfx::Vector2f d = point - m_pos;
     float r = UFO_HIT_RADIUS + radius;
     return d.x * d.x + d.y * d.y < r * r;
 }

@@ -1,4 +1,6 @@
 #include "SoundManager.h"
+#include <raylib.h>
+#include <array>
 #include <algorithm>
 #include <iostream>
 
@@ -41,80 +43,100 @@ const char *SoundManager::fileNameFor(SoundId id)
     return "";
 }
 
-SoundManager::SoundManager()
+std::string SoundManager::pathFor(SoundId id)
 {
-    sf::SoundBuffer dummy;
-    m_pool.reserve(kVoicePoolSize);
-    m_poolBaseVol.reserve(kVoicePoolSize);
-    for (std::size_t i = 0; i < kVoicePoolSize; ++i)
-    {
-        m_pool.emplace_back(dummy);
-        m_poolBaseVol.push_back(80.f);
-    }
+    return std::string(kSoundDir) + fileNameFor(id) + ".wav";
+}
+
+struct SoundManager::Impl
+{
+    std::array<::Sound, kSoundCount> buffers{};
+    std::array<bool, kSoundCount> loaded{};
+
+    // Cada voz e um "alias" do som carregado: toca o mesmo audio sem copiar os dados.
+    std::array<::Sound, kVoicePoolSize> voices{};
+    std::array<bool, kVoicePoolSize> voiceUsed{};
+    std::array<float, kVoicePoolSize> voiceBaseVol{};
+
+    // O loop do UFO e a musica tocam em streaming (o raylib so repete Music, nao Sound).
+    ::Music loop{};
+    ::Music music{};
+};
+
+SoundManager::SoundManager() : m(std::make_unique<Impl>()) {}
+
+// ponytail: nao libera o audio ao sair; o processo termina logo em seguida
+SoundManager::~SoundManager() = default;
+
+static float toGain(float vol, float master)
+{
+    return std::clamp(vol * master / 10000.f, 0.f, 1.f);
 }
 
 void SoundManager::loadAll()
 {
+    InitAudioDevice();
     for (std::size_t i = 0; i < kSoundCount; ++i)
     {
-        const auto id = static_cast<SoundId>(i);
-        const std::string path = std::string(kSoundDir) + fileNameFor(id) + ".wav";
-
-        if (m_buffers[i].loadFromFile(path))
-        {
-            m_loaded[i] = true;
-        }
-        else
-        {
-            m_loaded[i] = false;
+        const std::string path = pathFor(static_cast<SoundId>(i));
+        if (FileExists(path.c_str()))
+            m->buffers[i] = LoadSound(path.c_str());
+        m->loaded[i] = m->buffers[i].frameCount > 0;
+        if (!m->loaded[i])
             std::cerr << "[SoundManager] nao encontrado: " << path << "\n";
-        }
     }
 }
 
 void SoundManager::play(SoundId id, float vol, float pitch)
 {
     const auto idx = static_cast<std::size_t>(id);
-    if (idx >= kSoundCount || !m_loaded[idx])
+    if (idx >= kSoundCount || !m->loaded[idx])
         return;
 
-    auto &s = m_pool[m_nextVoice];
-    s.stop();
-    s.setBuffer(m_buffers[idx]);
-    s.setVolume(vol * m_masterVol / 100.f);
-    s.setPitch(pitch);
-    s.play();
+    ::Sound &v = m->voices[m_nextVoice];
+    if (m->voiceUsed[m_nextVoice])
+    {
+        StopSound(v);
+        UnloadSoundAlias(v);
+    }
+    v = LoadSoundAlias(m->buffers[idx]);
+    m->voiceUsed[m_nextVoice] = true;
+    m->voiceBaseVol[m_nextVoice] = vol;
+    SetSoundVolume(v, toGain(vol, m_masterVol));
+    SetSoundPitch(v, pitch);
+    PlaySound(v);
 
-    m_poolBaseVol[m_nextVoice] = vol;
-
-    if (++m_nextVoice >= m_pool.size())
+    if (++m_nextVoice >= kVoicePoolSize)
         m_nextVoice = 0;
 }
 
 void SoundManager::startLoop(SoundId id, float vol)
 {
     const auto idx = static_cast<std::size_t>(id);
-    if (idx >= kSoundCount || !m_loaded[idx])
+    if (idx >= kSoundCount || !m->loaded[idx])
         return;
 
-    if (m_loopSound && m_loopId == id &&
-        m_loopSound->getStatus() == sf::Sound::Status::Playing)
+    if (m_loopId == id && IsMusicStreamPlaying(m->loop))
         return;
 
+    stopLoop();
+    m->loop = LoadMusicStream(pathFor(id).c_str());
+    if (m->loop.frameCount == 0)
+        return;
+    m->loop.looping = true;
     m_loopBaseVol = vol;
-    m_loopSound = std::make_unique<sf::Sound>(m_buffers[idx]);
-    m_loopSound->setVolume(vol * m_masterVol / 100.f);
-    m_loopSound->setLooping(true);
-    m_loopSound->play();
+    SetMusicVolume(m->loop, toGain(vol, m_masterVol));
+    PlayMusicStream(m->loop);
     m_loopId = id;
 }
 
 void SoundManager::stopLoop()
 {
-    if (m_loopSound)
+    if (m->loop.frameCount > 0)
     {
-        m_loopSound->stop();
-        m_loopSound.reset();
+        StopMusicStream(m->loop);
+        UnloadMusicStream(m->loop);
+        m->loop = {};
     }
     m_loopId = SoundId::Count;
 }
@@ -122,38 +144,49 @@ void SoundManager::stopLoop()
 void SoundManager::startMusic(const std::string &file, float vol)
 {
     m_musicBaseVol = vol;
+    stopMusic();
 
-    if (!m_music)
-        m_music = std::make_unique<sf::Music>();
-
-    if (!m_music->openFromFile(file))
+    m->music = LoadMusicStream(file.c_str());
+    if (m->music.frameCount == 0)
     {
         std::cerr << "[Music] nao encontrado: " << file << "\n";
         return;
     }
 
-    m_music->setLooping(true);
-    m_music->setVolume(vol * m_masterVol / 100.f);
-    m_music->play();
+    m->music.looping = true;
+    SetMusicVolume(m->music, toGain(vol, m_masterVol));
+    PlayMusicStream(m->music);
 }
 
 void SoundManager::stopMusic()
 {
-    if (m_music)
-        m_music->stop();
+    if (m->music.frameCount > 0)
+    {
+        StopMusicStream(m->music);
+        UnloadMusicStream(m->music);
+        m->music = {};
+    }
+}
+
+void SoundManager::update()
+{
+    if (m->music.frameCount > 0)
+        UpdateMusicStream(m->music);
+    if (m->loop.frameCount > 0)
+        UpdateMusicStream(m->loop);
 }
 
 void SoundManager::setMasterVolume(float v)
 {
     m_masterVol = std::clamp(v, 0.f, 100.f);
 
-    if (m_music)
-        m_music->setVolume(m_musicBaseVol * m_masterVol / 100.f);
+    if (m->music.frameCount > 0)
+        SetMusicVolume(m->music, toGain(m_musicBaseVol, m_masterVol));
 
-    if (m_loopSound)
-        m_loopSound->setVolume(m_loopBaseVol * m_masterVol / 100.f);
+    if (m->loop.frameCount > 0)
+        SetMusicVolume(m->loop, toGain(m_loopBaseVol, m_masterVol));
 
-    for (std::size_t i = 0; i < m_pool.size(); ++i)
-        if (m_pool[i].getStatus() == sf::Sound::Status::Playing)
-            m_pool[i].setVolume(m_poolBaseVol[i] * m_masterVol / 100.f);
+    for (std::size_t i = 0; i < kVoicePoolSize; ++i)
+        if (m->voiceUsed[i] && IsSoundPlaying(m->voices[i]))
+            SetSoundVolume(m->voices[i], toGain(m->voiceBaseVol[i], m_masterVol));
 }

@@ -1,5 +1,5 @@
 #pragma once
-#include <SFML/Graphics.hpp>
+#include "Gfx.h"
 #include <vector>
 #include <memory>
 #include <functional>
@@ -10,21 +10,21 @@
 class EnemyManager
 {
 public:
-    using HitCallback = std::function<void(sf::Vector2f, sf::Color, int)>;
-    using KamikazeHitCallback = std::function<void(sf::Vector2f)>;
+    using HitCallback = std::function<void(gfx::Vector2f, gfx::Color, int)>;
+    using KamikazeHitCallback = std::function<void(gfx::Vector2f)>;
 
     void spawnFormation(int wave);
 
-    void update(float dt, sf::Vector2f playerPos, BulletManager &bullets, ParticleSystem &fx, HitCallback onKill, KamikazeHitCallback onKamikazeHit = [](sf::Vector2f) {});
-    void draw(sf::RenderTarget &rt) const;
+    void update(float dt, gfx::Vector2f playerPos, BulletManager &bullets, ParticleSystem &fx, HitCallback onKill, KamikazeHitCallback onKamikazeHit = [](gfx::Vector2f) {});
+    void draw(gfx::RenderTarget &rt) const;
 
     bool allDead() const;
     bool hasReachedBottom() const;
-    sf::Vector2f getLowestEnemyPos() const;
+    gfx::Vector2f getLowestEnemyPos() const;
 
     void updateUFO(float dt, BulletManager &bullets,
                    ParticleSystem &fx, HitCallback onKill);
-    void drawUFO(sf::RenderTarget &rt) const;
+    void drawUFO(gfx::RenderTarget &rt) const;
 
     void stopUFOLoop();
 
@@ -51,10 +51,10 @@ private:
     void spawnUFO();
     void updateFormation(float dt);
     void resolvePlayerBullets(BulletManager &bullets, ParticleSystem &fx, const HitCallback &onKill);
-    void resolveRams(sf::Vector2f playerPos, ParticleSystem &fx, const HitCallback &onKill, const KamikazeHitCallback &onKamikazeHit);
+    void resolveRams(gfx::Vector2f playerPos, ParticleSystem &fx, const HitCallback &onKill, const KamikazeHitCallback &onKamikazeHit);
     FormationState formationState() const;
     PowerupType randomDrop();
 
-    mutable sf::VertexArray m_vaEnemyBatch;
-    mutable sf::VertexArray m_vaHPBar;
+    mutable gfx::VertexArray m_vaEnemyBatch;
+    mutable gfx::VertexArray m_vaHPBar;
 };

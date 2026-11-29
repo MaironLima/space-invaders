@@ -23,11 +23,11 @@ namespace SpaceInvadersTests
 
         TEST_METHOD(SpawnEnemy_CriaProjetilQueDesceComACor)
         {
-            bm.spawnEnemy({100.f, 100.f}, sf::Color::Green);
+            bm.spawnEnemy({100.f, 100.f}, gfx::Color::Green);
             const auto &b = bm.getAll()[0];
             Assert::IsTrue(b.owner == BulletOwner::Enemy);
             Assert::IsTrue(b.vel.y > 0.f);
-            Assert::IsTrue(b.color == sf::Color::Green);
+            Assert::IsTrue(b.color == gfx::Color::Green);
         }
 
         TEST_METHOD(SpawnTriple_CriaTresProjeteis)

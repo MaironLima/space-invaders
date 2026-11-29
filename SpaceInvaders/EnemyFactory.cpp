@@ -3,7 +3,7 @@
 #include "Random.h"
 #include <stdexcept>
 
-std::unique_ptr<Enemy> EnemyFactory::create(EnemyType type, sf::Vector2f pos, int wave)
+std::unique_ptr<Enemy> EnemyFactory::create(EnemyType type, gfx::Vector2f pos, int wave)
 {
     switch (type)
     {
@@ -39,7 +39,7 @@ std::vector<std::unique_ptr<Enemy>> EnemyFactory::createFormation(int wave)
         EnemyType type = typeForRow(r);
         for (int c = 0; c < Cfg::FORMATION_COLS; ++c)
         {
-            sf::Vector2f pos{Cfg::FORM_START_X + c * Cfg::FORM_SPACING_X,
+            gfx::Vector2f pos{Cfg::FORM_START_X + c * Cfg::FORM_SPACING_X,
                              Cfg::FORM_START_Y + r * Cfg::FORM_SPACING_Y};
             formation.push_back(create(type, pos, wave));
         }
